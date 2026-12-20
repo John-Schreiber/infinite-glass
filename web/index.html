@@ -12,10 +12,8 @@
   <meta name="apple-mobile-web-app-title" content="Infinite Glass">
   <meta name="description" content="Endless minimalist music in the manner of Philip Glass and John Adams, made in your browser.">
   <title>Infinite Glass</title>
-  <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M2 26 11 10l9 16z' fill='%23d07c1c'/%3E%3Cpath d='M12 8h18l-9 16z' fill='%232b6a99'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
@@ -48,7 +46,11 @@
           <label for="tension">Tension <span id="tension-now">0.50</span></label>
           <input id="tension" type="range" min="0" max="100" value="50" aria-describedby="tension-note">
           <button id="tension-reset" type="button" aria-pressed="true">Even</button>
-          <p id="tension-note" class="note">Smooth and warm toward 0; darker, wider and spookier toward 1.</p>
+          <div class="scale-labels" aria-hidden="true">
+            <span>Ambient / Spa</span>
+            <span>Koyaanisqatsi</span>
+          </div>
+          <p id="tension-note" class="note">Lush, soft and still toward 0; brooding, gritty and restless toward 1.</p>
         </div>
       </div>
     </section>
@@ -106,14 +108,10 @@
       <span><kbd>R</kbd> reset mix</span>
       <span><kbd>H</kbd> Glass loop or free elliptic curve</span>
     </p>
-    <p>The address of this page holds your settings: copy it to share the piece.</p>
+    <p>The address of this page holds your settings: copy it to share the piece. <a href="https://github.com/John-Schreiber/infinite-glass" rel="noopener noreferrer">Source on GitHub</a>.</p>
     <p id="status" role="status"></p>
   </footer>
 
-  <script src="composer.js"></script>
-  <script src="presets.js"></script>
-  <script src="audio.js"></script>
-  <script src="midi.js"></script>
-  <script src="app.js"></script>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>

@@ -1,10 +1,11 @@
-// Plays the composer's events with the Web Audio API: one small synth patch per
-// part, a mixer, a shared reverb and a limiter. Everything is generated; there
-// are no samples to download.
+// Plays the composer's events with Tone.js: one small synth patch per part,
+// a mixer, a shared reverb, a tension filter, and a limiter. Everything is
+// generated; there are no samples to download.
 
 "use strict";
 
 (() => {
+  const Tone = globalThis.Tone;
   const { PARTS, Composer } = Glass;
 
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
@@ -65,9 +66,10 @@
     synth: { pan: 0.2, wet: 0.15, note: 76, velocity: 85, trim: -9.7 },
   };
 
+  const MELODIC_DRIFT = new Set(["arp", "pad", "organ", "brass", "strings", "choir"]);
   const hertz = (note) => 440 * 2 ** ((note - 69) / 12);
 
-  /** One sounding note: sources and filters that end in an envelope. */
+  /** One sounding note built from Tone.js nodes ending in an envelope Gain. */
   class Voice {
     constructor(rig, part, time, velocity) {
       this.ctx = rig.ctx;
@@ -76,37 +78,47 @@
       const { velocity: typical, touch = 1.5 } = VOICES[part];
       this.peak = (velocity / typical) ** touch;
       this.sources = [];
+      this.nodes = [];
       this.env = this.gain(0, rig.strips[part].input);
     }
 
-    /** Play a wave ("sine", ... or a PeriodicWave) into a node or parameter. */
+    /** Connect a Tone node or AudioNode into a destination. */
+    attach(node, to) {
+      node.connect(to);
+      this.nodes.push(node);
+      return node;
+    }
+
+    /** Play a wave ("sine", ... or an array of harmonic partials) into a node or parameter. */
     osc(wave, frequency, gain = 1, to = this.env, detune = 0) {
-      const osc = new OscillatorNode(this.ctx, { frequency: frequency * 2 ** (detune / 1200) });
-      if (typeof wave === "string") osc.type = wave;
-      else osc.setPeriodicWave(wave);
+      const options = typeof wave === "string"
+        ? { frequency: frequency * 2 ** (detune / 1200), type: wave }
+        : { frequency: frequency * 2 ** (detune / 1200), type: "custom", partials: wave };
+      const osc = new Tone.Oscillator(options);
       osc.connect(this.gain(gain, to));
       osc.start(this.time);
       this.sources.push(osc);
+      this.nodes.push(osc);
       return osc;
     }
 
     noise(gain = 1, to = this.env) {
-      const source = new AudioBufferSourceNode(this.ctx, { buffer: this.rig.noise, loop: true });
-      source.connect(this.gain(gain, to));
+      const source = this.ctx.createBufferSource();
+      source.buffer = this.rig.noise;
+      source.loop = true;
+      const g = this.gain(gain, to);
+      Tone.connect(source, g);
       source.start(this.time, Math.random());
       this.sources.push(source);
+      return source;
     }
 
     gain(gain, to = this.env) {
-      const node = new GainNode(this.ctx, { gain });
-      node.connect(to);
-      return node;
+      return this.attach(new Tone.Gain(gain), to);
     }
 
     filter(type, frequency, Q = 0, to = this.env) {
-      const node = new BiquadFilterNode(this.ctx, { type, frequency, Q });
-      node.connect(to);
-      return node;
+      return this.attach(new Tone.Filter({ type, frequency, Q }), to);
     }
 
     /** Move a parameter from one value towards another. */
@@ -132,16 +144,23 @@
 
     off(time) {
       const at = Math.max(time, this.attacked);
+      const stopAt = at + 8 * this.release;
       this.env.gain.setTargetAtTime(0, at, this.release);
-      for (const source of this.sources) source.stop(at + 8 * this.release);
-      this.sources[0].onended = () => {
-        this.env.disconnect();
+      for (const source of this.sources) source.stop(stopAt);
+      const delayMs = Math.max(0, (stopAt - this.ctx.currentTime + 0.05) * 1000);
+      setTimeout(() => {
+        for (const node of this.nodes) {
+          if (typeof node.dispose === "function") node.dispose();
+        }
         this.rig.sounding -= 1;
-      };
+      }, delayMs);
+      this.struck = true;
     }
 
     tune(cents, time) {
-      for (const osc of this.sources) osc.detune.setTargetAtTime(cents, time, SETTLE);
+      for (const source of this.sources) {
+        if (source.detune) source.detune.setTargetAtTime(cents, time, SETTLE);
+      }
     }
   }
 
@@ -149,7 +168,8 @@
     /** Two-operator FM piano, plus a short knock of the hammer. */
     arp(v, note) {
       const f = hertz(note);
-      const index = v.gain(0, v.osc("sine", f).frequency);
+      const carrier = v.osc("sine", f);
+      const index = v.gain(0, carrier.frequency);
       v.sweep(index.gain, f * Math.min(4, 2.2 * v.peak), f * 0.35, 0.18);
       v.osc("sine", f, 1, index);
       const hammer = v.gain(0);
@@ -227,8 +247,7 @@
     /** Three singers to a note, side by side. */
     choir(v, note) {
       for (const [detune, pan] of [[-6, -0.8], [0, 0], [5, 0.8]]) {
-        const place = new StereoPannerNode(v.ctx, { pan });
-        place.connect(v.env);
+        const place = v.attach(new Tone.Panner(pan), v.env);
         v.osc(v.rig.waves.sung, hertz(note), 1, place, detune);
       }
       v.sustain({ attack: 0.02, release: 0.1 });
@@ -277,13 +296,10 @@
     },
   };
 
-  /** A waveform from the strengths of its harmonics. */
-  const wave = (ctx, strengths) => new PeriodicWave(ctx, { imag: [0, ...strengths] });
-
   /** A room, as a burst of noise that fades and darkens. */
   function impulse(ctx, seconds = 2.6) {
     const length = Math.round(seconds * ctx.sampleRate);
-    const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: ctx.sampleRate });
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
     for (const channel of [0, 1]) {
       const data = buffer.getChannelData(channel);
       let smooth = 0;
@@ -297,107 +313,114 @@
   }
 
   function noiseBuffer(ctx) {
-    const buffer = new AudioBuffer({ length: ctx.sampleRate * 2, sampleRate: ctx.sampleRate });
+    const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     return buffer;
   }
 
-  /** All instruments and the mixer, in a live or an offline audio context. */
+  /** All instruments and the mixer, built with Tone.js. */
   class Rig {
     constructor(ctx) {
       this.ctx = ctx;
       this.noise = noiseBuffer(ctx);
       this.waves = {
-        drawbars: wave(ctx, [1, 0.6, 0.35, 0.3, 0, 0.12, 0, 0.1]),
+        drawbars: [1, 0.6, 0.35, 0.3, 0, 0.12, 0, 0.1],
         // Measured from the Surge patch. Its weak second harmonic and strong
         // third are what keep it from sounding like brass.
-        sung: wave(ctx, [
+        sung: [
           0.66, 0.29, 1, 0.477, 0.433, 0.396, 0.352, 0.218, 0.21, 0.155, 0.176, 0.16,
           0.137, 0.133, 0.1, 0.095, 0.087, 0.083, 0.074, 0.072, 0.074, 0.069, 0.059, 0.059,
-        ]),
-        hammond: wave(ctx, [0.45, 1, 0.1, 0.4, 0, 0.06]), // 16', 8', 5⅓', 4', 2⅔'
+        ],
+        hammond: [0.45, 1, 0.1, 0.4, 0, 0.06], // 16', 8', 5⅓', 4', 2⅔'
       };
       this.held = new Map(); // voices waiting for their "off"
       this.sounding = 0;
       this.scratch = new Float32Array(512);
+      this.tension = 0.5;
 
-      // mix -> limiter -> safety clip -> fade -> speakers
-      this.fade = new GainNode(ctx);
-      this.fade.connect(ctx.destination);
-      // Straight up to 0.8, then bends so that nothing ever passes 1
+      // mix -> limiter -> mood filter -> safety clip -> fade -> speakers
+      this.fade = new Tone.Gain(1).toDestination();
       const curve = Float32Array.from({ length: 8193 }, (_, i) => {
         const x = i / 1024 - 4;
         const over = Math.abs(x) - 0.8;
         return over <= 0 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh(over / 0.2));
       });
-      const clip = new WaveShaperNode(ctx, { curve });
-      clip.connect(this.fade);
-      this.tension = 0.5;
-      // Gentle mood filter controlled by the Tension slider (transparent at <= 0.5).
-      this.mood = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.7 });
-      this.mood.connect(clip);
-      // Browsers add make-up gain to a compressor. Undo it, and scale -4..4 to
-      // the -1..1 that the curve covers.
-      const limit = { threshold: -5, ratio: 20, knee: 0, attack: 0.002, release: 0.15 };
-      const makeup = -0.6 * limit.threshold * (1 - 1 / limit.ratio); // dB
-      const trim = new GainNode(ctx, { gain: 10 ** (-makeup / 20) / 4 });
-      trim.connect(this.mood);
-      const limiter = new DynamicsCompressorNode(ctx, limit);
+      const clip = new Tone.WaveShaper(curve).connect(this.fade);
+      this.mood = new Tone.Filter({ type: "lowpass", frequency: 20000, Q: 0.7 }).connect(clip);
+      this.drive = new Tone.Gain(1).connect(this.mood);
+      const limiter = new Tone.Limiter(-5);
+      const trim = new Tone.Gain(0.25).connect(this.drive);
       limiter.connect(trim);
-      const reverb = new ConvolverNode(ctx, { buffer: impulse(ctx) });
-      this.reverbReturn = new GainNode(ctx, { gain: 1 });
-      reverb.connect(this.reverbReturn).connect(limiter);
+
+      const reverb = new Tone.Convolver(impulse(ctx));
+      this.reverbReturn = new Tone.Gain(1).connect(limiter);
+      reverb.connect(this.reverbReturn);
 
       this.strips = Object.fromEntries(PARTS.map((part) => [part, this.strip(part, limiter, reverb)]));
     }
 
-    /** Shape reverb amount, tone darkness and slight pitch drift (0 smooth .. 1 spooky). */
+    /** Shape reverb, tone, grit and pitch drift (0 Ambient/Spa .. 0.5 Even .. 1 Koyaanisqatsi). */
     setTension(value) {
       this.tension = Math.max(0, Math.min(1, value));
       const t = this.tension;
       const now = this.ctx.currentTime;
-      // Reverb: 0.5x (dry, crisp) at 0 -> 1.0x (original) at 0.5 -> 2.1x (cavernous) at 1
-      const wetScale = t <= 0.5 ? 0.5 + t : 1 + (t - 0.5) * 2.2;
-      this.reverbReturn.gain.setTargetAtTime(wetScale, now, 0.04);
-      // Lowpass: fully open through 0.5, smoothly darkening to ~3 kHz at 1
-      const spooky = Math.max(0, (t - 0.5) * 2);
-      const cutoff = 20000 * (3000 / 20000) ** (spooky ** 1.3);
-      this.mood.frequency.setTargetAtTime(cutoff, now, 0.04);
-      this.mood.Q.setTargetAtTime(0.7 + spooky * 1.1, now, 0.04);
+      if (t <= 0.5) {
+        // 0.0 (Ambient / Spa) -> 0.5 (original balanced sound)
+        const spa = (0.5 - t) * 2; // 1 at Spa, 0 at Even
+        this.reverbReturn.gain.setTargetAtTime(1 + spa * 0.9, now, 0.05);
+        const cutoff = 20000 * (4200 / 20000) ** (spa ** 1.2);
+        this.mood.frequency.setTargetAtTime(cutoff, now, 0.05);
+        this.mood.Q.setTargetAtTime(0.5 + 0.2 * (1 - spa), now, 0.05);
+        this.drive.gain.setTargetAtTime(1, now, 0.05);
+      } else {
+        // 0.5 (Even) -> 1.0 (Koyaanisqatsi: dark, gritty, brooding, cavernous)
+        const edge = (t - 0.5) * 2; // 0 at Even, 1 at max tension
+        this.reverbReturn.gain.setTargetAtTime(1 + edge * 0.45, now, 0.05);
+        const cutoff = 20000 * (3200 / 20000) ** (edge ** 1.2);
+        this.mood.frequency.setTargetAtTime(cutoff, now, 0.05);
+        this.mood.Q.setTargetAtTime(0.7 + edge * 1.2, now, 0.05);
+        this.drive.gain.setTargetAtTime(1 + edge * 0.9, now, 0.05);
+      }
     }
 
     /** input -> insert effect -> swell -> fader -> pan -> mix and reverb */
     strip(part, mix, reverb) {
-      const { ctx } = this;
       const { pan, wet, trim } = VOICES[part];
-      const input = new GainNode(ctx, { gain: 10 ** (trim / 20) });
-      const swell = new GainNode(ctx);
-      const fader = new GainNode(ctx);
-      const panner = new StereoPannerNode(ctx, { pan });
-      const meter = new AnalyserNode(ctx, { fftSize: this.scratch.length });
+      const input = new Tone.Gain(10 ** (trim / 20));
+      const swell = new Tone.Gain(1);
+      const fader = new Tone.Gain(1);
+      const panner = new Tone.Panner(pan);
+      const meter = this.ctx.createAnalyser();
+      meter.fftSize = this.scratch.length;
       if (part === "strings") this.tremolo(input, swell);
       else if (part === "choir") this.soften(input, swell);
       else input.connect(swell);
-      swell.connect(fader).connect(panner).connect(mix);
-      panner.connect(new GainNode(ctx, { gain: wet })).connect(reverb);
+      swell.connect(fader);
+      fader.connect(panner);
+      panner.connect(mix);
+      const send = new Tone.Gain(wet);
+      panner.connect(send);
+      send.connect(reverb);
       fader.connect(meter);
       return { input, swell, fader, meter, swellTo: 1 };
     }
 
     tremolo(from, to) {
-      const bow = new GainNode(this.ctx, { gain: 0.75 });
-      const lfo = new OscillatorNode(this.ctx, { type: "triangle", frequency: 13 });
-      lfo.connect(new GainNode(this.ctx, { gain: 0.25 })).connect(bow.gain);
-      lfo.start();
-      from.connect(bow).connect(to);
+      const bow = new Tone.Gain(0.75);
+      const lfo = new Tone.LFO({ type: "triangle", frequency: 13, min: 0.5, max: 1 }).start();
+      lfo.connect(bow.gain);
+      from.connect(bow);
+      bow.connect(to);
     }
 
     /** Takes the edge off the high voices. */
     soften(from, to) {
-      const [first, second] = [-5.3, 2.3].map((Q) =>
-        new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 4300, Q }));
-      from.connect(first).connect(second).connect(to);
+      const first = new Tone.Filter({ type: "lowpass", frequency: 4300, Q: -5.3 });
+      const second = new Tone.Filter({ type: "lowpass", frequency: 4300, Q: 2.3 });
+      from.connect(first);
+      first.connect(second);
+      second.connect(to);
     }
 
     play({ kind, part, note, velocity, cents }, time) {
@@ -408,12 +431,12 @@
         const voice = new Voice(this, part, time, velocity);
         PATCHES[part](voice, note);
         this.sounding += 1;
-        const drift = this.tension > 0.5 && ["arp", "pad", "organ", "brass", "strings", "choir"].includes(part)
-          ? (Math.random() * 2 - 1) * (this.tension - 0.5) * 32
+        const drift = this.tension > 0.5 && MELODIC_DRIFT.has(part)
+          ? (Math.random() * 2 - 1) * (this.tension - 0.5) * 48
           : 0;
         if (cents !== null) voice.tune(cents + drift, time);
         else if (drift) voice.tune(drift, time);
-        if (voice.sources[0].onended) return; // struck: it ends by itself
+        if (voice.struck) return; // struck: it ends by itself
         this.held.set(key, [...voices, voice]);
       } else if (kind === "tune") {
         voices[0]?.tune(cents, time);
@@ -470,6 +493,7 @@
       if (!this.ctx) {
         const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
         this.ctx = new AudioCtx({ latencyHint: "playback" });
+        Tone.setContext(new Tone.Context(this.ctx));
         this.rig = new Rig(this.ctx);
         this.rig.fade.gain.value = 0;
         this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -483,7 +507,7 @@
       this.playing = true;
       this.fadeTo(this.midi ? 0 : 1);
       this.midi?.resume();
-      return this.ctx.resume();
+      return Tone.start();
     }
 
     fadeTo(gain) {
@@ -544,7 +568,8 @@
      */
     tick() {
       this.schedule();
-      this.timer = new ConstantSourceNode(this.ctx, { offset: 0 });
+      this.timer = this.ctx.createConstantSource();
+      this.timer.offset.value = 0;
       this.timer.connect(this.ctx.destination);
       this.timer.onended = () => {
         this.timer.disconnect();

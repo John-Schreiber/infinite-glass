@@ -219,7 +219,7 @@ input[type="number"] {
 
 .pulse {
   display: grid;
-  gap: 1.5rem 3rem;
+  gap: 1.5rem;
   margin: 1.75rem 0;
 }
 
@@ -227,7 +227,8 @@ input[type="number"] {
   display: flex;
   gap: clamp(5px, 1.4vw, 14px);
   align-self: center;
-  height: 2.75rem;
+  height: 2.5rem;
+  width: 100%;
 }
 
 .cells div {
@@ -256,7 +257,7 @@ input[type="number"] {
 
 .macros {
   display: grid;
-  gap: 1.25rem;
+  gap: 1.25rem 2.5rem;
 }
 
 .load,
@@ -264,19 +265,30 @@ input[type="number"] {
   display: grid;
   grid-template-columns: 7.5rem 1fr auto;
   align-items: center;
-  gap: 0 0.75rem;
+  gap: 0.25rem 0.75rem;
 }
 
 .load svg {
   grid-column: 2;
   width: 100%;
-  height: 2.5rem;
+  height: 1.75rem;
   border-bottom: 1px solid var(--line);
+}
+
+.scale-labels {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  color: var(--soft);
+  line-height: 1.1;
+  margin-top: 0.1rem;
 }
 
 .load .note,
 .tension .note {
   grid-column: 1 / -1;
+  margin-top: 0.2rem;
 }
 
 #load-now,
@@ -412,6 +424,12 @@ footer p {
   margin: 0.4rem 0;
 }
 
+footer a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
 kbd {
   border: 1px solid var(--line);
   border-radius: 3px;
@@ -425,9 +443,10 @@ kbd {
   margin-right: 0.9em;
 }
 
-@media (min-width: 60rem) {
-  .pulse {
+@media (min-width: 48rem) {
+  .macros {
     grid-template-columns: 1fr 1fr;
+    align-items: start;
   }
 }
 

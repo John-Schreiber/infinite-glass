@@ -4,3 +4,5 @@ __pycache__/
 /archive/
 /mix.json
 *.tmp
+node_modules/
+web/dist/
