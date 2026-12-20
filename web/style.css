@@ -80,6 +80,7 @@ header {
 /* Controls */
 
 button,
+select,
 input[type="number"],
 .choice span {
   min-height: 2.25rem;
@@ -97,7 +98,13 @@ button,
   touch-action: manipulation;
 }
 
+select {
+  max-width: 100%;
+  background: var(--paper);
+}
+
 button:hover,
+select:hover,
 .choice:hover span {
   border-color: var(--ink);
 }
@@ -133,6 +140,18 @@ input[type="range"] {
 
 input[type="number"] {
   width: 6.5rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  accent-color: var(--ink);
+}
+
+[hidden] {
+  display: none;
 }
 
 /* Harmony */
@@ -266,6 +285,11 @@ input[type="number"] {
 }
 
 /* Settings */
+
+.presets {
+  border-top: 1px solid var(--line);
+  padding: 1.25rem 0;
+}
 
 .settings {
   display: grid;

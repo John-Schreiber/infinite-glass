@@ -63,9 +63,9 @@ You can change all of these while it plays.
 `uv run infinite_glass.py --list-presets` shows the ready-made combinations:
 
 ```powershell
-uv run infinite_glass.py --preset "Glass meets Moroder"
 uv run infinite_glass.py --preset "Pruit Igoe"
 uv run infinite_glass.py --preset Harmonium
+uv run infinite_glass.py --preset "Glass meets Moroder"
 ```
 
 In the GUI, press E to switch between them or to save what you hear as a new one.
@@ -95,6 +95,8 @@ which stay as you set them. Options on the command line override both.
 | `--bpm 122` | Tempo. Without it, 152 for `adams` and 122 for the others |
 | `--seed 7` | Start the source elsewhere, for a different piece |
 | `--udp [HOST:PORT]` | Accept [control messages](#control-it-from-another-program) |
+| `--midi [NAME]` | Play on [your own synth](#play-your-own-synth) instead of Surge XT |
+| `--save-midi FILE` | Write a `.mid` file instead of playing: three minutes, or `--seconds` |
 | `--plain` | Text instead of the GUI |
 | `--seconds 60` | Play as text and stop after this long |
 | `--dry-run` | Print the chords without sound or Surge |
@@ -135,6 +137,35 @@ work too, if they are in `Documents/Surge XT/Patches`. The program matches each
 patch's volume to the part, but not every patch suits every part: slow pads can't
 keep up with fast notes, and some patches play one note at a time or run a rhythm
 of their own.
+
+### Play your own synth
+
+`--midi` sends the music to a MIDI output. Surge XT isn't needed. Give part of the
+output's name if there are several; a wrong name lists them all.
+
+```powershell
+uv run infinite_glass.py --midi "GS Wavetable"
+uv run infinite_glass.py --preset Harmonium --save-midi harmonium.mid --seconds 300
+```
+
+The browser version does the same: choose "MIDI device…" under Output. That needs
+Chrome, Edge or Firefox.
+
+To play synth software on the same Windows PC, you need a virtual MIDI cable such
+as loopMIDI between the two.
+
+| Channel | Part | Channel | Part |
+|---|---|---|---|
+| 1 | arp | 6 | strings |
+| 2 | bass | 7 | choir |
+| 3 | pad | 8 | synthbass |
+| 4 | organ | 9 | synth |
+| 5 | brass | 10 | all percussion, as General MIDI drum notes |
+
+It chooses General MIDI sounds at the start. Faders are sent as channel volume
+(CC 7) and slow swells as expression (CC 11). With `--midi-tuning`, held choir
+notes use channels 11 to 16, one each, and bend to pure intervals. Your synth has
+to play those channels with a bend range of 2 semitones. Patches don't apply.
 
 ## Control it from another program
 
@@ -255,13 +286,14 @@ intervals within about a second, while the strings and piano stay put.
 | [settings.py](settings.py) | Defaults and presets |
 | [patches.py](patches.py) | Which patch plays each part |
 | [engine.py](engine.py) | Timing, mixing and audio output |
+| [midi.py](midi.py) | MIDI output |
 | [gui.py](gui.py) | The GUI |
 | [web/](web/) | Browser version; `composer.js` is a port of the first two |
 
 Run the tests with:
 
 ```powershell
-uv run --no-project --with pytest --with pytest-xdist --with jsonschema --with psutil --with textual --with numpy --with pedalboard pytest -q -n 6
+uv run --no-project --with pytest --with pytest-xdist --with jsonschema --with psutil --with textual --with mido --with numpy --with pedalboard pytest -q -n 6
 ```
 
 ## Troubleshooting

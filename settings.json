@@ -8,11 +8,6 @@
     "patches": {}
   },
   "presets": {
-    "Glass meets Moroder": {
-      "style": "glass",
-      "beat": "moroder",
-      "lead": "organ"
-    },
     "Pruit Igoe": {
       "style": "glass",
       "beat": "none",
@@ -42,6 +37,18 @@
       "source": "lorenz",
       "freedom": "strict"
     },
+    "Elliptic": {
+      "style": "glass",
+      "beat": "wood",
+      "lead": "piano",
+      "source": "ecc",
+      "freedom": "free"
+    },
+    "Glass meets Moroder": {
+      "style": "glass",
+      "beat": "moroder",
+      "lead": "organ"
+    },
     "Adams at the disco": {
       "style": "adams",
       "beat": "moroder",
@@ -49,13 +56,6 @@
       "source": "golden",
       "freedom": "varied",
       "bpm": 126
-    },
-    "Elliptic": {
-      "style": "glass",
-      "beat": "wood",
-      "lead": "piano",
-      "source": "ecc",
-      "freedom": "free"
     }
   }
 }

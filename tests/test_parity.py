@@ -1,4 +1,4 @@
-"""web/composer.js must play exactly what composer.py plays."""
+"""The browser version must play exactly what the Python version plays."""
 
 import json
 import shutil
@@ -12,6 +12,7 @@ from composer import Composer
 from control import CHOICES, Control
 
 NODE = shutil.which("node")
+needs_node = pytest.mark.skipif(not NODE, reason="needs Node.js")
 SOURCES = [s for s in CHOICES["source"] if s != "computer"]  # browsers lack it
 KEYS = ("source", "freedom", "style", "beat", "lead")
 COMBOS = [
@@ -60,6 +61,10 @@ def act(control: Control, kind: str, *args) -> None:
         control.apply({"op": args[0]})
     elif kind == "hit":
         control.apply({"hit": {"part": args[0], "strength": args[1]}})
+    elif kind == "mute":
+        control.muted = set(args[0])
+    elif kind == "level":
+        control.set_level(*args)
     elif kind == "override":
         control.apply({args[0]: args[1], "ttl": 3600})
     else:
@@ -72,15 +77,21 @@ def close(ours, theirs) -> bool:
     return abs(ours - theirs) < 1e-6
 
 
-@pytest.mark.skipif(not NODE, reason="needs Node.js")
-def test_same_music():
-    dump = Path(__file__).with_name("dump.js")
+def dump(runs: list, *args: str) -> list[str]:
+    """What the browser's code makes of each run, as JSON."""
+    script = str(Path(__file__).with_name("dump.js"))
     result = subprocess.run(
-        [NODE, str(dump)], input=json.dumps(RUNS), capture_output=True, text=True
+        [NODE, script, *args], input=json.dumps(runs), capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
     played = result.stdout.splitlines()
-    assert len(played) == len(RUNS)
+    assert len(played) == len(runs)
+    return played
+
+
+@needs_node
+def test_same_music():
+    played = dump(RUNS)
 
     for run, line in zip(RUNS, played):
         composer = Composer(Control(mix_file=None, **run["settings"]), run["seed"])
@@ -99,3 +110,45 @@ def test_same_music():
             own = composer.gains()
             assert own.keys() == gains.keys(), where
             assert all(close(own[part], gains[part]) for part in own), where
+
+
+MIDI_SCRIPT = {
+    400: [["mute", ["arp", "wood"]], ["level", "choir", -7], ["level", "kick", 5]],
+    700: [["mute", []], ["level", "kick", -39]],
+}
+MIDI_RUNS = [
+    {
+        "settings": COMBOS[i * 17 % len(COMBOS)],
+        "seed": i, "steps": 1200, "script": MIDI_SCRIPT, "tuning": i % 2 == 0,
+    }  # fmt: skip
+    for i in range(30)
+]
+
+
+@needs_node
+def test_same_midi():
+    pytest.importorskip("mido")
+    from midi import Translator
+
+    for run, line in zip(MIDI_RUNS, dump(MIDI_RUNS, "midi")):
+        composer = Composer(Control(mix_file=None, **run["settings"]), run["seed"])
+        translator = Translator(composer.control, run["tuning"])
+        ours = translator.setup()
+        for step in range(run["steps"]):
+            for action in run["script"].get(step, ()):
+                act(composer.control, *action)
+            events = composer.next_step()
+            ours += translator.volumes(composer.gains())
+            for e in events:
+                ours += translator.messages(e)
+            ours += translator.glide()
+        ours += translator.silence() + translator.restore()
+        assert [m.bytes() for m in ours] == json.loads(line), run["settings"]
+
+
+def test_same_presets():
+    """web/presets.js holds a copy of settings.json, in the same order."""
+    project = Path(__file__).parents[1]
+    settings = (project / "settings.json").read_text(encoding="utf-8")
+    page = (project / "web/presets.js").read_text(encoding="utf-8")
+    assert page.partition("globalThis.GlassPresets = ")[2].rstrip(";\n") == settings.rstrip()

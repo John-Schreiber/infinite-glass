@@ -113,3 +113,12 @@ def test_names(presets):
             presets.save(name)
     with pytest.raises(ValueError, match="disco"):
         presets.use("nothing")
+
+
+def test_without_patches_as_with_midi(presets):
+    midi = Presets(presets.settings, presets.control, None)
+    midi.use("odd")
+    midi.save("mine")
+    midi.save_defaults()
+    assert presets.settings.defaults["patches"] == {"arp": "a"}
+    assert "patches" not in presets.settings.presets["mine"]

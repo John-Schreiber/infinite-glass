@@ -37,6 +37,11 @@
       </div>
     </section>
 
+    <section class="presets" aria-labelledby="presets-title">
+      <h2 id="presets-title">Presets</h2>
+      <div id="presets" class="row"></div>
+    </section>
+
     <section id="settings" class="settings" aria-label="Music">
       <fieldset>
         <legend>Tempo</legend>
@@ -53,6 +58,16 @@
           <button id="new" type="button">New piece</button>
         </div>
         <p id="seed-note" class="note"></p>
+      </fieldset>
+      <fieldset>
+        <legend>Output</legend>
+        <div class="row">
+          <select id="output" aria-label="Output" aria-describedby="output-note"></select>
+          <label id="tune-row" class="check" title="Held choir notes glide to pure intervals, on channels 11 to 16" hidden>
+            <input id="tune" type="checkbox"> Tune the choir
+          </label>
+        </div>
+        <p id="output-note" class="note" role="status">Or play it on your own synth over MIDI.</p>
       </fieldset>
     </section>
 
@@ -80,7 +95,9 @@
   </footer>
 
   <script src="composer.js"></script>
+  <script src="presets.js"></script>
   <script src="audio.js"></script>
+  <script src="midi.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

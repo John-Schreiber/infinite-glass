@@ -607,7 +607,7 @@ def test_every_choice_has_a_blurb():
 
 def test_web_version_has_the_same_blurbs():
     page = (Path(gui.__file__).parent / "web/app.js").read_text(encoding="utf-8")
-    for name in ("source", "freedom", "style"):
+    for name in CHOICES:
         for value, blurb in gui.BLURBS[name].items():
             assert value == "computer" or blurb in page
 

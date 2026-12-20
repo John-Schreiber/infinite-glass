@@ -390,12 +390,13 @@
     }
   }
 
-  /** Runs a composer against the audio clock. */
+  /** Runs a composer against the audio clock, on the Rig or on a MidiOut. */
   class Engine {
     constructor(control, seed, onStep) {
       this.control = control;
       this.composer = new Composer(control, seed);
       this.onStep = onStep; // called with each step when it is heard
+      this.midi = null; // a MidiOut, or null for the built-in sounds
       this.playing = false;
       this.ahead = []; // steps that are scheduled but not yet heard
       this.next = 0; // when the next step begins
@@ -413,21 +414,55 @@
       }
       clearTimeout(this.suspending);
       this.playing = true;
-      this.rig.fade.gain.setTargetAtTime(1, this.ctx.currentTime, FADE);
+      this.fadeTo(this.midi ? 0 : 1);
+      this.midi?.resume();
       return this.ctx.resume();
+    }
+
+    fadeTo(gain) {
+      this.rig.fade.gain.setTargetAtTime(gain, this.ctx.currentTime, FADE);
     }
 
     /** Fade out, then stop the clock, so that play() carries on from here. */
     pause() {
       this.playing = false;
-      this.rig.fade.gain.setTargetAtTime(0, this.ctx.currentTime, FADE);
-      this.suspending = setTimeout(() => this.ctx.suspend(), 8 * FADE * 1000);
+      this.midi?.pause();
+      this.fadeTo(0);
+      this.suspending = setTimeout(() => this.ctx.suspend(), this.midi ? 0 : 8 * FADE * 1000);
+    }
+
+    /** Move to a MidiOut, or to the built-in sounds with null. */
+    useMidi(midi) {
+      this.midi?.stop();
+      this.midi = midi;
+      if (!this.ctx) return;
+      if (midi) this.rig.silence(this.ctx.currentTime);
+      this.fadeTo(this.playing && !midi ? 1 : 0);
+      if (this.playing) midi?.resume();
+      // Long notes began on the old output: begin them again on this one
+      for (const [part, notes] of this.composer.holding) {
+        for (const [note, cents] of notes) {
+          this.player.play({ kind: "on", part, note, velocity: 60, cents, held: true }, this.next);
+        }
+      }
+    }
+
+    get player() {
+      return this.midi ?? this.rig;
+    }
+
+    mix() {
+      this.rig?.mix(this.control); // a MidiOut looks at the control by itself
+    }
+
+    peak(part) {
+      return this.playing ? this.player.peak(part) : 0;
     }
 
     /** Begin another piece where this one is. */
     restart(seed) {
       this.composer = new Composer(this.control, seed);
-      this.rig?.silence(this.next);
+      this.player?.silence(this.next);
     }
 
     /**
@@ -448,7 +483,7 @@
     }
 
     schedule() {
-      const { composer, rig, ctx } = this;
+      const { composer, player, ctx } = this;
       const until = ctx.currentTime + (document.hidden ? 3 : 0.25);
       // After a long stall, carry on late instead of rushing to catch up
       if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
@@ -456,8 +491,8 @@
         const { step, group, inGroup } = composer;
         const events = composer.nextStep();
         const length = 30 / composer.bpm;
-        for (const event of events) rig.play(event, this.next + event.at * length);
-        rig.swell(composer.gains(), this.next);
+        for (const event of events) player.play(event, this.next + event.at * length);
+        player.swell(composer.gains(), this.next);
         const { chord, chordStep, lastOp, load, lengths, style, beat, lead, source, bpm } = composer;
         this.ahead.push({
           time: this.next, composer, step, group, inGroup, events,
@@ -466,6 +501,7 @@
         });
         this.next += length;
       }
+      this.midi?.flush(ctx);
       this.report();
     }
 
@@ -473,7 +509,11 @@
     report() {
       if (!this.ctx) return;
       const heard = this.ctx.currentTime - (this.ctx.outputLatency || 0);
-      while (this.ahead.length && this.ahead[0].time <= heard) this.onStep(this.ahead.shift());
+      while (this.ahead.length && this.ahead[0].time <= heard) {
+        const step = this.ahead.shift();
+        this.midi?.show(step.events);
+        this.onStep(step);
+      }
     }
   }
 

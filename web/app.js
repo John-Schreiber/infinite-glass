@@ -14,20 +14,35 @@
     beat: { wood: "Woodblocks", moroder: "Moroder", none: "None" },
     lead: { piano: "Piano", pulse: "Piano pulse", organ: "Organ" },
   };
-  const NOTES = {
-    glass: "The original eight chords. They swell in the middle and calm down on the way home.",
-    ecc: "A walk along an elliptic curve that never lands on the same point twice.",
-    "thue-morse": "Sums of digits: patterns inside patterns that never settle into a loop.",
-    golden: "Steps of the golden ratio: evenly spread changes that never repeat.",
-    lorenz: "A simple weather model: calm stretches, then sudden swings.",
-    strict: "The same eight chord moves every time, always ending on the home chord.",
-    varied: "The eight moves, with detours to nearby keys and back.",
-    free: "The source picks every chord, so the music can drift into any key.",
-  };
-  const STYLE_NOTES = {
-    glass: "Broken chords in groups of three, four, five and six notes.",
-    additive: "One pattern that grows or shrinks by a note each time.",
-    adams: "Loops of different lengths slide past each other while a choir swells. Parts join over 25 seconds.",
+  // gui.py has the same texts
+  const BLURBS = {
+    source: {
+      glass: "The original eight chords. They swell in the middle and calm down on the way home.",
+      ecc: "A walk along an elliptic curve that never lands on the same point twice.",
+      "thue-morse": "Sums of digits: patterns inside patterns that never settle into a loop.",
+      golden: "Steps of the golden ratio: evenly spread changes that never repeat.",
+      lorenz: "A simple weather model: calm stretches, then sudden swings.",
+    },
+    freedom: {
+      strict: "The same eight chord moves every time, always ending on the home chord.",
+      varied: "The eight moves, with detours to nearby keys and back.",
+      free: "The source picks every chord, so the music can drift into any key.",
+    },
+    style: {
+      glass: "Broken chords in groups of three, four, five and six notes.",
+      additive: "One pattern that grows or shrinks by a note each time.",
+      adams: "Loops of different lengths slide past each other while a choir swells. Parts join over 25 seconds.",
+    },
+    beat: {
+      wood: "Claves and woodblocks tick along. Shaker and tom join as it gets more intense.",
+      moroder: "Disco kick, hi-hat and claps, a fast synth bass and a climbing arpeggio.",
+      none: "No percussion, just the other instruments.",
+    },
+    lead: {
+      piano: "A piano plays the fast notes.",
+      pulse: "The piano repeats the chord in steady eighth notes. In Adams it opens from one note with the choir.",
+      organ: "Dark organ; strings, low brass and choir gather as it builds. With Moroder, only brass.",
+    },
   };
   const PART_NAMES = {
     arp: "Piano", bass: "Bass", pad: "Organ pad", claves: "Claves", wood: "Woodblock",
@@ -37,8 +52,10 @@
   const BPM_RANGE = [40, 240];
   const SEED_RANGE = [0, 9999];
   const MIX_KEY = "infinite-glass-mix";
+  const MIDI_KEY = "infinite-glass-midi";
 
   const control = new Control();
+  Object.assign(control, resolve());
   let seed = 0;
   readHash();
   loadMix();
@@ -47,7 +64,13 @@
   // What is sounding now; until then, the opening chord
   let heard = { ...engine.composer, step: -1, upcoming: engine.composer.upcoming(), events: [] };
 
-  // Settings in the address, the mix in local storage ------------------------
+  // Settings in the address, the mix and MIDI device in local storage --------
+
+  /** The choices and tempo of a preset; the defaults fill what it leaves out. */
+  function resolve(preset = {}) {
+    const all = { ...GlassPresets.defaults, ...preset };
+    return Object.fromEntries([...Object.keys(CHOICES), "bpm"].map((key) => [key, all[key] ?? null]));
+  }
 
   /** A whole number within a range, or null. */
   function whole(text, [low, high]) {
@@ -68,23 +91,28 @@
     history.replaceState(null, "", `#${hash}`);
   }
 
-  function loadMix() {
+  /** What was saved, or {} if nothing was or storage is blocked. */
+  function recall(key) {
     try {
-      const { levels, muted } = JSON.parse(localStorage.getItem(MIX_KEY));
-      for (const part of PARTS) {
-        if (Number.isFinite(levels[part])) control.setLevel(part, levels[part]);
-        if (muted.includes(part)) control.muted.add(part);
-      }
+      return JSON.parse(localStorage.getItem(key)) ?? {};
     } catch {
-      // Nothing saved, storage is blocked, or it isn't ours: keep the defaults
+      return {};
     }
   }
 
-  function saveMix() {
+  function remember(key, value) {
     try {
-      localStorage.setItem(MIX_KEY, JSON.stringify({ levels: control.levels, muted: [...control.muted] }));
+      localStorage.setItem(key, JSON.stringify(value));
     } catch {
-      // Storage is blocked: the mix lasts until the page closes
+      // Storage is blocked: it lasts until the page closes
+    }
+  }
+
+  function loadMix() {
+    const { levels, muted } = recall(MIX_KEY);
+    for (const part of PARTS) {
+      if (Number.isFinite(levels?.[part])) control.setLevel(part, levels[part]);
+      if (Array.isArray(muted) && muted.includes(part)) control.muted.add(part);
     }
   }
 
@@ -110,6 +138,21 @@
     $("settings").prepend(...groups);
   }
 
+  function buildPresets() {
+    for (const [name, preset] of Object.entries(GlassPresets.presets)) {
+      $("presets").append(element("button", { type: "button", value: name, onclick: () => usePreset(preset) }, name));
+    }
+  }
+
+  function usePreset(preset) {
+    if (preset.levels) {
+      control.resetLevels();
+      for (const part in preset.levels) control.setLevel(part, preset.levels[part]);
+      applyMix();
+    }
+    set(resolve(preset));
+  }
+
   function set(changes) {
     Object.assign(control, changes);
     writeHash();
@@ -117,10 +160,14 @@
   }
 
   function showSettings() {
-    for (const key in CHOICES) document.querySelector(`[name=${key}][value=${control[key]}]`).checked = true;
-    $("source-note").textContent = NOTES[control.source];
-    $("freedom-note").textContent = NOTES[control.freedom];
-    $("style-note").textContent = STYLE_NOTES[control.style];
+    for (const key in CHOICES) {
+      document.querySelector(`[name=${key}][value=${control[key]}]`).checked = true;
+      $(`${key}-note`).textContent = BLURBS[key][control[key]];
+    }
+    for (const button of $("presets").children) {
+      const options = Object.entries(resolve(GlassPresets.presets[button.value]));
+      button.ariaPressed = String(options.every(([key, value]) => control[key] === value));
+    }
     $("bpm").value = control.bpm ?? "";
     $("bpm-auto").ariaPressed = String(!control.bpm);
     $("seed").value = seed;
@@ -166,6 +213,102 @@
     else control.override("load", value);
     $("load-auto").ariaPressed = String(value === null);
     showHeard();
+  }
+
+  // Output -------------------------------------------------------------------
+
+  const BUILT_IN = "built-in";
+  const ASK = "ask"; // the choice that stands for MIDI until we may list devices
+  const output = $("output");
+  let midi = null; // the browser's MIDIAccess, once granted
+  let port = null; // the device in use
+
+  function explain(text) {
+    $("output-note").textContent = text;
+  }
+
+  function listOutputs() {
+    const ports = midi ? [...midi.outputs.values()].filter(({ state }) => state === "connected") : [];
+    output.replaceChildren(
+      new Option("Built-in sounds", BUILT_IN),
+      ...ports.map(({ id, name }) => new Option(name || "Unnamed device", id)),
+      ...(ports.length ? [] : [new Option("MIDI device…", ASK)]),
+    );
+    output.value = port?.id ?? BUILT_IN;
+    // An unplugged device isn't in the list, and selects nothing
+    if (output.selectedIndex < 0) output.value = BUILT_IN;
+    $("tune-row").hidden = !port;
+    return ports;
+  }
+
+  /** Ask to use MIDI, then pick the only device or the one used last time. */
+  async function askForMidi() {
+    if (!navigator.requestMIDIAccess) {
+      listOutputs();
+      return explain("This browser can't send MIDI. Chrome, Edge and Firefox can.");
+    }
+    explain("Waiting for your permission to use MIDI…");
+    try {
+      midi = await navigator.requestMIDIAccess();
+    } catch {
+      listOutputs();
+      return explain("The browser has blocked MIDI. Allow it in the site settings, beside the address, and try again.");
+    }
+    midi.onstatechange = onPlug;
+    const ports = listOutputs();
+    const last = ports.find(({ name }) => name === recall(MIDI_KEY).name);
+    const choice = last ?? (ports.length === 1 ? ports[0] : null);
+    if (choice) await usePort(choice);
+    else if (ports.length) explain("Now choose your device from the list.");
+    else explain("No MIDI devices found. Plug one in, or for a software synth install a virtual MIDI cable (on Windows, loopMIDI).");
+  }
+
+  /** Play on a MIDI device, or with null on the built-in sounds. */
+  async function usePort(next) {
+    try {
+      await next?.open();
+    } catch {
+      listOutputs();
+      return explain(`${next.name} can't be opened. Another program may be using it.`);
+    }
+    const old = port;
+    port = next;
+    engine.useMidi(next && new GlassMidi.MidiOut(next, control, $("tune").checked));
+    if (old && old !== next) old.close();
+    if (next) remember(MIDI_KEY, { name: next.name, tuning: $("tune").checked });
+    listOutputs();
+    explain(next ? "Each part has its own channel, with the drums on 10. The built-in sounds are off." : "Or play it on your own synth over MIDI.");
+  }
+
+  function onPlug({ port: changed }) {
+    if (changed.type !== "output") return;
+    if (changed === port && changed.state === "disconnected") {
+      if (engine.playing) engine.pause();
+      engine.useMidi(null);
+      port = null;
+      showPlaying();
+      listOutputs();
+      explain(`${changed.name} was unplugged, so the music is paused. Plug it in again or press Play for the built-in sounds.`);
+    } else if (!port && changed.state === "connected" && output.value === BUILT_IN && changed.name === recall(MIDI_KEY).name && !engine.playing) {
+      usePort(changed);
+    } else {
+      listOutputs();
+    }
+  }
+
+  async function chooseOutput() {
+    if (output.value === ASK) await askForMidi();
+    else await usePort(midi?.outputs.get(output.value) ?? null);
+  }
+
+  /** Go back to last time's device, if that needs no question. */
+  async function recallPort() {
+    const { name, tuning } = recall(MIDI_KEY);
+    $("tune").checked = tuning === true;
+    listOutputs();
+    if (!name || !navigator.requestMIDIAccess) return;
+    const permission = await navigator.permissions?.query({ name: "midi" }).catch(() => null);
+    if (permission?.state === "granted" && !engine.playing) await askForMidi();
   }
 
   // Mixer --------------------------------------------------------------------
@@ -223,8 +366,8 @@
   }
 
   function applyMix() {
-    engine.rig?.mix(control);
-    saveMix();
+    engine.mix();
+    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted] });
     showMix();
   }
 
@@ -260,7 +403,7 @@
   function onKey(event) {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const { target, key } = event;
-    if (target.type === "number") return;
+    if (target.matches("[type=number], select")) return;
     // Focused controls keep the keys they already use
     if (key === " " && target.matches("button, input")) return;
     if (key.startsWith("Arrow") && target.matches("input")) return;
@@ -369,8 +512,7 @@
     let moving = false;
     for (const part of PARTS) {
       const strip = strips[part];
-      const peak = engine.rig && engine.ctx.state === "running" ? engine.rig.peak(part) : 0;
-      const level = clamp(1 + Math.log10(peak + 1e-9) / 2.5, 0, 1); // 50 dB
+      const level = clamp(1 + Math.log10(engine.peak(part) + 1e-9) / 2.5, 0, 1); // 50 dB
       strip.shown = Math.max(level, strip.shown - 0.03);
       strip.meter.style.transform = `scaleX(${strip.shown.toFixed(3)})`;
       moving ||= strip.shown > 0;
@@ -525,6 +667,7 @@
 
   // Start --------------------------------------------------------------------
 
+  buildPresets();
   buildChoices();
   buildMixer();
   for (const op of ["P", "L", "R"]) {
@@ -547,14 +690,24 @@
   $("seed").onchange = () => startPiece(Math.round(clamp($("seed").valueAsNumber || 0, ...SEED_RANGE)));
   $("new").onclick = () => startPiece(Math.floor(Math.random() * (SEED_RANGE[1] + 1)));
   $("reset").onclick = resetMix;
+  output.onchange = chooseOutput;
+  $("tune").onchange = () => usePort(port);
+  recallPort();
   document.addEventListener("keydown", onKey);
   // After a click, give the keys back to the shortcuts. Keyboard users keep focus.
   document.addEventListener("click", ({ detail, target }) => {
-    if (detail && target.type !== "number") document.activeElement.blur();
+    if (detail && !target.matches("[type=number], select, option")) document.activeElement.blur();
   });
   dark.addEventListener("change", () => {
     readColours();
     wake();
+  });
+  // Leave no note hanging on a synth when the page closes
+  window.addEventListener("pagehide", () => {
+    if (!engine.midi) return;
+    if (engine.playing) engine.pause();
+    engine.midi.stop();
+    showPlaying();
   });
   window.addEventListener("hashchange", () => {
     const old = seed;

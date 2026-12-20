@@ -1,6 +1,6 @@
 # /// script
-# requires-python = ">=3.10,<3.14"
-# dependencies = ["numpy", "pedalboard", "sounddevice", "textual", "psutil"]
+# requires-python = ">=3.10,<3.13"
+# dependencies = ["numpy", "pedalboard", "sounddevice", "textual", "psutil", "mido", "python-rtmidi"]
 # ///
 """Endless music in the style of Philip Glass and John Adams, played by Surge XT.
 
@@ -49,6 +49,12 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--udp", nargs="?", type=address, const=("127.0.0.1", 9123),
                    metavar="HOST:PORT", help="accept control messages "
                    "(default address: 127.0.0.1:9123)")
+    p.add_argument("--midi", nargs="?", const="", metavar="NAME",
+                   help="play on this MIDI output instead of Surge XT")
+    p.add_argument("--midi-tuning", action="store_true",
+                   help="let held choir notes bend to pure intervals (channels 11-16)")
+    p.add_argument("--save-midi", metavar="FILE",
+                   help="write a .mid file instead of playing (--seconds, default: 180)")
     p.add_argument("--plain", action="store_true", help="text instead of the GUI")
     p.add_argument("--seconds", type=float,
                    help="stop after this long; implies --plain (--dry-run: 120)")
@@ -105,6 +111,37 @@ def load_voices(patches) -> dict:
             raise SystemExit(f"\n{part}: {error}")
     print(f"\rLoaded {len(voices)} instruments in {time.perf_counter() - began:.0f} s")
     return voices
+
+
+def surge_engine(args, options: dict, settings: Settings, composer: Composer, show):
+    from engine import Engine
+    from patches import Patches
+
+    patches = Patches(args.surge, settings)
+    try:
+        for part, name in options["patches"].items():
+            patches.set(part, name)
+        for choice in args.patch:
+            part, _, name = choice.partition("=")
+            patches.set(part, name)
+    except ValueError as error:
+        raise SystemExit(f"{part}: {error}")
+    engine = Engine(composer, load_voices(patches), show)
+    engine.patches, patches.engine = patches, engine
+    return engine
+
+
+def midi_engine(args, composer: Composer, show):
+    import midi
+
+    try:
+        port = midi.open_port(args.midi)
+    except (ValueError, OSError) as error:
+        raise SystemExit(str(error))
+    print(f"Playing on {port.name}")
+    engine = midi.MidiEngine(composer, port, args.midi_tuning, show)
+    engine.patches = None  # the synth decides how the parts sound
+    return engine
 
 
 class Keys:
@@ -180,13 +217,21 @@ def main() -> None:
         options = settings.resolve(args.preset)
     except ValueError as error:
         raise SystemExit(str(error))
-    control = Control(**({"mix_file": None} if args.dry_run else {}),
+    control = Control(**({"mix_file": None} if args.dry_run or args.save_midi else {}),
                       **chosen_settings(args, options))
     if "levels" in options:
         control.levels.update(options["levels"])
     composer = Composer(control, args.seed)
     if args.dry_run:
         return dry_run(composer, args.seconds or 120)
+    if args.save_midi:
+        import midi
+
+        try:
+            midi.save(composer, args.save_midi, args.seconds or 180, args.midi_tuning)
+        except OSError as error:
+            raise SystemExit(f"Cannot write {args.save_midi}: {error}")
+        return print(f"Wrote {args.save_midi}")
 
     udp = None
     if args.udp:
@@ -196,25 +241,14 @@ def main() -> None:
             raise SystemExit(f"Cannot listen on {args.udp[0]}:{args.udp[1]}: {error}")
         udp = f"{args.udp[0]}:{args.udp[1]}"
 
-    from engine import Engine
-    from patches import Patches
-
-    patches = Patches(args.surge, settings)
-    try:
-        for part, name in options["patches"].items():
-            patches.set(part, name)
-        for choice in args.patch:
-            part, _, name = choice.partition("=")
-            patches.set(part, name)
-    except ValueError as error:
-        raise SystemExit(f"{part}: {error}")
-
     interactive = sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()
     plain = args.plain or args.seconds is not None or not interactive
-    voices = load_voices(patches)
-    engine = Engine(composer, voices, (lambda s: print(s, flush=True)) if plain else None)
-    engine.patches, patches.engine = patches, engine
-    engine.presets = Presets(settings, control, patches)
+    show = (lambda line: print(line, flush=True)) if plain else None
+    if args.midi is None:
+        engine = surge_engine(args, options, settings, composer, show)
+    else:
+        engine = midi_engine(args, composer, show)
+    engine.presets = Presets(settings, control, engine.patches)
     engine.presets.current = args.preset or ""
     control.start_stdin()
     if plain:

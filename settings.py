@@ -107,7 +107,7 @@ class Presets:
             self.control.levels = {**dict.fromkeys(PARTS, 0.0), **options["levels"]}
         self.current = name or ""
         failed = []
-        for part in PARTS:
+        for part in PARTS if self.patches else ():  # none with MIDI output
             try:
                 self.patches.play(part, options["patches"].get(part))
             except (ValueError, RuntimeError, OSError) as error:
@@ -122,7 +122,7 @@ class Presets:
             options["bpm"] = self.control.bpm
         if any(self.control.levels.values()):
             options["levels"] = {p: db for p, db in self.control.levels.items() if db}
-        if self.patches.chosen:
+        if self.patches and self.patches.chosen:
             options["patches"] = dict(self.patches.chosen)
         return options
 
@@ -134,7 +134,7 @@ class Presets:
         self.settings.read()
         options = self.now()
         # Parts on their built-in sound, where the defaults say otherwise
-        for part in self.settings.defaults.get("patches", {}):
+        for part in self.settings.defaults.get("patches", {}) if self.patches else ():
             if part not in self.patches.chosen:
                 options.setdefault("patches", {})[part] = self.patches.current(part)
         self.settings.presets[name] = options
@@ -144,6 +144,9 @@ class Presets:
     def save_defaults(self) -> None:
         """Start with the present sound from now on."""
         self.settings.read()
+        before = self.settings.defaults
         self.settings.defaults = self.now()
+        if not self.patches and "patches" in before:
+            self.settings.defaults["patches"] = before["patches"]
         self.settings.defaults.pop("levels", None)  # mix.json remembers those
         self.settings.write()
