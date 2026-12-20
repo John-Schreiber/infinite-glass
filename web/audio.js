@@ -24,7 +24,7 @@
     organ: { pan: 0.1, wet: 0.1, note: 70, velocity: 95, touch: 0.5, trim: -11 },
     brass: { pan: 0.3, wet: 0.35, note: 62, velocity: 75, trim: -27.3 },
     strings: { pan: -0.3, wet: 0.35, note: 66, velocity: 80, trim: -22.9 },
-    choir: { pan: -0.1, wet: 0.6, note: 62, velocity: 80, trim: -12.7 },
+    choir: { pan: -0.1, wet: 0.6, note: 62, velocity: 80, trim: -22 },
     synthbass: { pan: 0, wet: 0.02, note: 45, velocity: 95, trim: -16.1 },
     kick: { pan: 0, wet: 0.03, note: 48, velocity: 100, trim: -5.5 },
     hat: { pan: 0.25, wet: 0.05, note: 72, velocity: 80, trim: -11.2 },
@@ -191,10 +191,14 @@
       v.sustain({ attack: 0.018, release: 0.05 });
     },
 
-    /** Voices; the vowel is in their channel strip. */
-    choir(v, note, held) {
-      for (const detune of [-5, 0, 4]) v.osc("sawtooth", hertz(note), 1, v.env, detune);
-      v.sustain(held ? { attack: 0.35, release: 0.3 } : { attack: 0.012, release: 0.035 });
+    /** Three singers to a note, side by side. */
+    choir(v, note) {
+      for (const [detune, pan] of [[-6, -0.8], [0, 0], [5, 0.8]]) {
+        const place = new StereoPannerNode(v.ctx, { pan });
+        place.connect(v.env);
+        v.osc(v.rig.waves.sung, hertz(note), 1, place, detune);
+      }
+      v.sustain({ attack: 0.02, release: 0.1 });
     },
 
     synthbass(v, note) {
@@ -273,6 +277,12 @@
       this.noise = noiseBuffer(ctx);
       this.waves = {
         drawbars: wave(ctx, [1, 0.6, 0.35, 0.3, 0, 0.12, 0, 0.1]),
+        // Measured from the Surge patch. Its weak second harmonic and strong
+        // third are what keep it from sounding like brass.
+        sung: wave(ctx, [
+          0.66, 0.29, 1, 0.477, 0.433, 0.396, 0.352, 0.218, 0.21, 0.155, 0.176, 0.16,
+          0.137, 0.133, 0.1, 0.095, 0.087, 0.083, 0.074, 0.072, 0.074, 0.069, 0.059, 0.059,
+        ]),
         hammond: wave(ctx, [0.45, 1, 0.1, 0.4, 0, 0.06]), // 16', 8', 5⅓', 4', 2⅔'
       };
       this.held = new Map(); // voices waiting for their "off"
@@ -314,7 +324,7 @@
       const panner = new StereoPannerNode(ctx, { pan });
       const meter = new AnalyserNode(ctx, { fftSize: this.scratch.length });
       if (part === "strings") this.tremolo(input, swell);
-      else if (part === "choir") this.vowel(input, swell);
+      else if (part === "choir") this.soften(input, swell);
       else input.connect(swell);
       swell.connect(fader).connect(panner).connect(mix);
       panner.connect(new GainNode(ctx, { gain: wet })).connect(reverb);
@@ -330,24 +340,20 @@
       from.connect(bow).connect(to);
     }
 
-    /** Formants of a sung "ah". */
-    vowel(from, to) {
-      const formants = [[300, 0.7, 0.35], [750, 6, 1], [1150, 9, 0.6], [2800, 14, 0.3], [3500, 16, 0.15]];
-      for (const [frequency, Q, gain] of formants) {
-        from
-          .connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency, Q }))
-          .connect(new GainNode(this.ctx, { gain }))
-          .connect(to);
-      }
+    /** Takes the edge off the high voices. */
+    soften(from, to) {
+      const [first, second] = [-5.3, 2.3].map((Q) =>
+        new BiquadFilterNode(this.ctx, { type: "lowpass", frequency: 4300, Q }));
+      from.connect(first).connect(second).connect(to);
     }
 
-    play({ kind, part, note, velocity, cents, held }, time) {
+    play({ kind, part, note, velocity, cents }, time) {
       // A part can hold a tuned note and repeat the same note untuned
       const key = `${part} ${note} ${cents !== null}`;
       const voices = this.held.get(key) ?? [];
       if (kind === "on") {
         const voice = new Voice(this, part, time, velocity);
-        PATCHES[part](voice, note, held);
+        PATCHES[part](voice, note);
         this.sounding += 1;
         if (cents !== null) voice.tune(cents, time);
         if (voice.sources[0].onended) return; // struck: it ends by itself

@@ -27,6 +27,7 @@ from .control import CHOICES, DEFAULT_TTL
 
 LABELS = {  # where capitalizing the name is not enough
     "ecc": "Elliptic curve",
+    "zeta": "Zeta zeros",
     "thue-morse": "Thue-Morse",
     "golden": "Golden ratio",
     "computer": "Computer (CPU)",
@@ -39,6 +40,7 @@ BLURBS = {
     "source": {
         "glass": "The original eight chords. They swell in the middle and calm down on the way home.",
         "ecc": "A walk along an elliptic curve that never lands on the same point twice.",
+        "zeta": "Zeros of the Riemann zeta function. The wider the gap, the longer and stronger the chord.",
         "thue-morse": "Sums of digits: patterns inside patterns that never settle into a loop.",
         "golden": "Steps of the golden ratio: evenly spread changes that never repeat.",
         "lorenz": "A simple weather model: calm stretches, then sudden swings.",

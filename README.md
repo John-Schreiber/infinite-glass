@@ -53,6 +53,7 @@ You can change all of these while it plays.
 |---|---|---|
 | `glass` (default) | Yes | The original slow swell |
 | `ecc` | Never | A walk on an elliptic curve; restless |
+| `zeta` | Never | The zeros of the Riemann zeta function; one chord each, uneven but never crowded |
 | `thue-morse` | Never | Patterns inside patterns; ordered |
 | `golden` | Never | Steps of the golden ratio; even, gentle drift |
 | `lorenz` | Not in practice | Calm stretches, sudden swings |
@@ -282,7 +283,7 @@ intervals within about a second, while the strings and piano stay put.
 
 | File | Contents |
 |---|---|
-| [glass/sources.py](glass/sources.py) | The six sources |
+| [glass/sources.py](glass/sources.py) | The seven sources |
 | [glass/composer.py](glass/composer.py) | Chords, rhythm, styles and beats; notes out, no sound |
 | [glass/control.py](glass/control.py) | Settings, volumes, stdin and UDP |
 | [glass/surge_host.py](glass/surge_host.py) | Runs Surge XT; patches and levels |

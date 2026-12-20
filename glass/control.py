@@ -21,7 +21,7 @@ PARTS = (
     "organ", "brass", "strings", "choir", "synthbass", "kick", "hat", "clap", "synth",
 )  # fmt: skip
 CHOICES = {
-    "source": ("glass", "ecc", "thue-morse", "golden", "lorenz", "computer"),
+    "source": ("glass", "ecc", "zeta", "thue-morse", "golden", "lorenz", "computer"),
     "freedom": ("strict", "varied", "free"),
     "style": ("glass", "additive", "adams"),
     "beat": ("wood", "moroder", "none"),

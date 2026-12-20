@@ -7,7 +7,7 @@
 "use strict";
 
 (() => {
-  const { PI, abs, cos, exp, floor, max, min, sin, sqrt, trunc } = Math;
+  const { PI, abs, cos, exp, floor, log, max, min, sin, sqrt, trunc } = Math;
 
   /** Remainder with the sign of the divisor, as in Python. */
   const mod = (a, b) => {
@@ -25,7 +25,7 @@
     "organ", "brass", "strings", "choir", "synthbass", "kick", "hat", "clap", "synth",
   ];
   const CHOICES = {
-    source: ["glass", "ecc", "thue-morse", "golden", "lorenz"],
+    source: ["glass", "ecc", "zeta", "thue-morse", "golden", "lorenz"],
     freedom: ["strict", "varied", "free"],
     style: ["glass", "additive", "adams"],
     beat: ["wood", "moroder", "none"],
@@ -331,7 +331,80 @@
     }
   }
 
-  const SOURCES = { glass: Glass, ecc: Ecc, "thue-morse": ThueMorse, golden: Golden, lorenz: Lorenz };
+  // Power series of the Riemann-Siegel correction terms
+  const EVEN = [
+      0.3826834323650898, 1.7489618723100817, 2.118025207685496, -0.8707216670511481,
+      -3.4733112243465167, -1.6626947308999325, 1.216731288919232, 1.3014304161007977,
+      0.03051102182736167, -0.3755803051545095, -0.1085784416564066, 0.051832902999549624,
+  ];
+  const ODD = [
+      -0.053650205256750697, 0.11027818741081483, 1.2317200154315227, 1.2634964862799458,
+      -1.695108997559503, -2.9998711967650102, -0.1081994495989921, 1.9407662946212714,
+      0.7838423561500687, -0.5054829667900366, -0.38450723496057976, 0.03747264646531532,
+  ];
+
+  /**
+   * One chord per non-trivial zero of the Riemann zeta function, found as sign
+   * changes of Hardy's function Z(t). sources.py explains it.
+   */
+  class Zeta extends Source {
+    name = "zeta";
+
+    constructor(seed) {
+      super();
+      this.t = 13 + 10 * mod(seed, 10000);
+    }
+
+    hardy(t) {
+      const turns = t / (2 * PI);
+      const root = sqrt(turns);
+      const count = trunc(root);
+      const z = root - count - 0.5;
+      const theta = (t / 2) * (log(turns) - 1) - PI / 8 + 1 / (48 * t) + 7 / (5760 * t ** 3);
+      let total = 0;
+      for (let n = 1; n <= count; n++) total += cos(theta - t * log(n)) / sqrt(n);
+      const even = EVEN.reduceRight((value, a) => value * z * z + a, 0);
+      const odd = ODD.reduceRight((value, a) => value * z * z + a, 0);
+      return 2 * total + ((count % 2 ? 1 : -1) * (even + (odd * z) / root)) / sqrt(root);
+    }
+
+    /** Move to the next zero: [gap, 1 being average; peak on the way]. */
+    nextZero() {
+      const start = this.t;
+      const gap = (2 * PI) / log(start / (2 * PI));
+      let low = start + gap / 24 / 4;
+      const positive = this.hardy(low) > 0;
+      let peak = 0;
+      let high;
+      for (;;) {
+        high = low + gap / 24;
+        const value = this.hardy(high);
+        if (value > 0 !== positive) break;
+        low = high;
+        peak = max(peak, abs(value));
+      }
+      for (let i = 0; i < 40; i++) {
+        const middle = (low + high) / 2;
+        if (this.hardy(middle) > 0 === positive) low = middle;
+        else high = middle;
+      }
+      this.t = (low + high) / 2;
+      return [(this.t - start) / gap, peak];
+    }
+
+    read() {
+      const [gap, peak] = this.nextZero();
+      const [two, three] = [2, 3].map((p) => ((this.t * log(p)) / (2 * PI)) % 1);
+      return {
+        load: clamp(peak / (peak + 2), 0.05, 0.95),
+        op: "LRP"[trunc(two * 3)],
+        contour: trunc(three * 4),
+        cycles: 2 + Number(gap > 0.8) + Number(gap > 1.15),
+      };
+    }
+  }
+
+  const SOURCES = { glass: Glass, ecc: Ecc, zeta: Zeta, "thue-morse": ThueMorse, golden: Golden, lorenz: Lorenz };
 
   // Composer -----------------------------------------------------------------
 

@@ -35,7 +35,7 @@
       "additionalProperties": false,
       "description": "Settings. These stay until changed; ttl does not apply.",
       "properties": {
-        "source": { "enum": ["glass", "ecc", "thue-morse", "golden", "lorenz", "computer"] },
+        "source": { "enum": ["glass", "ecc", "zeta", "thue-morse", "golden", "lorenz", "computer"] },
         "freedom": { "enum": ["strict", "varied", "free"] },
         "style": { "enum": ["glass", "additive", "adams"] },
         "beat": { "enum": ["wood", "moroder", "none"] },

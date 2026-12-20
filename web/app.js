@@ -8,7 +8,7 @@
   const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
 
   const LABELS = {
-    source: { glass: "Glass loop", ecc: "Elliptic curve", "thue-morse": "Thue–Morse", golden: "Golden ratio", lorenz: "Lorenz" },
+    source: { glass: "Glass loop", ecc: "Elliptic curve", zeta: "Zeta zeros", "thue-morse": "Thue–Morse", golden: "Golden ratio", lorenz: "Lorenz" },
     freedom: { strict: "Strict", varied: "Varied", free: "Free" },
     style: { glass: "Glass", additive: "Additive", adams: "Adams" },
     beat: { wood: "Woodblocks", moroder: "Moroder", none: "None" },
@@ -19,6 +19,7 @@
     source: {
       glass: "The original eight chords. They swell in the middle and calm down on the way home.",
       ecc: "A walk along an elliptic curve that never lands on the same point twice.",
+      zeta: "Zeros of the Riemann zeta function. The wider the gap, the longer and stronger the chord.",
       "thue-morse": "Sums of digits: patterns inside patterns that never settle into a loop.",
       golden: "Steps of the golden ratio: evenly spread changes that never repeat.",
       lorenz: "A simple weather model: calm stretches, then sudden swings.",

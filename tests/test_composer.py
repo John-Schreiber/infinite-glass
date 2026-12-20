@@ -71,7 +71,7 @@ def test_switching_everything_while_playing():
         assert_nothing_stuck(composer, sounding)
 
 
-@pytest.mark.parametrize("name", ["ecc", "thue-morse", "golden", "lorenz"])
+@pytest.mark.parametrize("name", ["ecc", "zeta", "thue-morse", "golden", "lorenz"])
 def test_source_never_repeats(name):
     source, readings = SOURCES[name](), []
     for _ in range(6000):
@@ -83,6 +83,17 @@ def test_source_never_repeats(name):
     for period in range(1, len(tail) // 2):
         assert tail[period:] != tail[:-period], f"{name} repeats every {period} chords"
     assert {r[0] for r in readings} == {"P", "L", "R"}
+
+
+def test_zeta_finds_every_zero():
+    source, zeros = SOURCES["zeta"](), []
+    for _ in range(1000):
+        source.read()
+        zeros.append(source.t)
+    # From the published tables, by number. A skipped zero would shift them.
+    for number, t in ((1, 14.134725), (2, 21.022040), (3, 25.010858), (10, 49.773832),
+                      (100, 236.524230), (1000, 1419.422481)):  # fmt: skip
+        assert abs(zeros[number - 1] - t) < 0.1 / t
 
 
 def chords(steps=60_000, **settings):

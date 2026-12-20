@@ -272,4 +272,82 @@ class Ecc(Source):
         )
 
 
-SOURCES = {c.name: c for c in (Glass, Ecc, ThueMorse, Golden, Lorenz, Computer)}
+class Zeta(Source):
+    """One chord per non-trivial zero of the Riemann zeta function.
+
+    The zeros found so far all lie on the line 1/2 + it. Hardy's function Z(t) is
+    real and has the same size as zeta there, so its sign changes are the zeros.
+    It comes from the Riemann-Siegel formula, with two correction terms.
+
+    Zeros keep their distance from each other, like energy levels of a heavy
+    atom. A wide gap leaves room for a high peak: a long, intense chord. The
+    move and the shape are the phases of 2^(it) and 3^(it), as the zeros are
+    tied to the primes.
+    """
+
+    name = "zeta"
+    # Power series of the correction terms in z, for z from -1/2 to 1/2
+    EVEN = (
+        0.3826834323650898, 1.7489618723100817, 2.118025207685496, -0.8707216670511481,
+        -3.4733112243465167, -1.6626947308999325, 1.216731288919232, 1.3014304161007977,
+        0.03051102182736167, -0.3755803051545095, -0.1085784416564066, 0.051832902999549624,
+    )  # fmt: skip
+    ODD = (
+        -0.053650205256750697, 0.11027818741081483, 1.2317200154315227, 1.2634964862799458,
+        -1.695108997559503, -2.9998711967650102, -0.1081994495989921, 1.9407662946212714,
+        0.7838423561500687, -0.5054829667900366, -0.38450723496057976, 0.03747264646531532,
+    )  # fmt: skip
+    STEPS = 24  # looks per average gap; a closer pair of zeros could be missed
+
+    def __init__(self, seed: int = 0):
+        self.t = 13.0 + 10 * (seed % 10000)  # the first zero is at 14.13
+
+    @classmethod
+    def hardy(cls, t: float) -> float:
+        turns = t / (2 * math.pi)
+        root = math.sqrt(turns)
+        count = int(root)
+        z = root - count - 0.5
+        theta = t / 2 * (math.log(turns) - 1) - math.pi / 8 + 1 / (48 * t) + 7 / (5760 * t**3)
+        total = 0.0
+        for n in range(1, count + 1):
+            total += math.cos(theta - t * math.log(n)) / math.sqrt(n)
+        even = odd = 0.0
+        for a, b in zip(reversed(cls.EVEN), reversed(cls.ODD)):
+            even, odd = even * z * z + a, odd * z * z + b
+        sign = 1 if count % 2 else -1
+        return 2 * total + sign * (even + odd * z / root) / math.sqrt(root)
+
+    def next_zero(self) -> tuple[float, float]:
+        """Move to the next zero. Gives the gap, 1 being average, and the peak."""
+        start, gap = self.t, 2 * math.pi / math.log(self.t / (2 * math.pi))
+        low = start + gap / self.STEPS / 4  # just past the zero we are on
+        positive = self.hardy(low) > 0
+        peak = 0.0
+        while True:
+            high = low + gap / self.STEPS
+            value = self.hardy(high)
+            if (value > 0) != positive:
+                break
+            low, peak = high, max(peak, abs(value))
+        for _ in range(40):
+            middle = (low + high) / 2
+            if (self.hardy(middle) > 0) == positive:
+                low = middle
+            else:
+                high = middle
+        self.t = (low + high) / 2
+        return (self.t - start) / gap, peak
+
+    def read(self) -> Reading:
+        gap, peak = self.next_zero()
+        two, three = (self.t * math.log(p) / (2 * math.pi) % 1.0 for p in (2, 3))
+        return Reading(
+            load=min(0.95, max(0.05, peak / (peak + 2))),
+            op="LRP"[int(two * 3)],
+            contour=int(three * 4),
+            cycles=2 + (gap > 0.8) + (gap > 1.15),
+        )
+
+
+SOURCES = {c.name: c for c in (Glass, Ecc, Zeta, ThueMorse, Golden, Lorenz, Computer)}

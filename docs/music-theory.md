@@ -532,6 +532,7 @@ Whenever a chord ends, the source answers four questions:
 | `golden` | A smooth wave of 77 beats | Never |
 | `lorenz` | Orbits of about 60 beats, then sudden swings | Not in practice |
 | `ecc` | Restless jumps | Never |
+| `zeta` | Uneven, but never crowded | Never |
 | `computer` | Your CPU use | Live |
 
 "Never" is about the source's numbers. With `strict`, the chords still loop, and the
@@ -598,6 +599,37 @@ corresponds to an angle, and adding points is the same as adding angles. So the
 program stores only an angle, and which of the curve's two separate pieces the point
 is on.
 
+### zeta: the rhythm of the primes
+
+The Riemann zeta function reaches zero at infinitely many points on one vertical line.
+The most famous open question in mathematics, the Riemann hypothesis, is whether all
+its non-trivial zeros lie there. The heights of the first few are:
+
+```text
+14.13   21.02   25.01   30.42   32.94   37.59   40.92 …
+```
+
+They look irregular, but they keep their distance. Two zeros are rarely very close or
+very far apart, and the gaps follow the same statistics as the energy levels of heavy
+atoms. This makes them a natural middle ground between a steady beat and pure chance.
+
+Each chord is one zero, and the walk climbs the line:
+
+- **The gap** since the last zero sets the chord's length: narrow, medium or wide gives
+  2, 3 or 4 cycles.
+- **The peak** the function reached in between sets the intensity. Wide gaps leave room
+  for high peaks, so long chords tend to be the intense ones.
+- **The primes 2 and 3** set the move and the arpeggio shape. The zeros encode how the
+  primes are spread. If each prime is a wave along the line, the program looks at where
+  the zero falls on the waves of 2 and 3.
+
+That last link is audible in principle. Zeros avoid the crests of the primes' waves, so
+the moves aren't quite equally common. Over the first 20,000 zeros, R comes up 36% of
+the time, and L and P 32% each.
+
+The zeros are calculated as the music goes, not read from a table. Another seed starts
+higher up the line.
+
 ### glass and computer
 
 `glass` follows the original progression with one arch of intensity. `computer` does
@@ -613,6 +645,7 @@ From a run of 600 chords each with `free`, in the `glass` style at 122 bpm:
 | `golden` | 0.15 to 0.85 | 12.6 s | 78 changes |
 | `lorenz` | 0.21 to 0.69 | 13.7 s | 58 |
 | `ecc` | 0.13 to 0.92 | 13.9 s | 88 |
+| `zeta` | 0.19 to 0.75 | 14.9 s | 37 |
 | `thue-morse` | 0.07 to 0.95 | 15.2 s | 45 |
 
 The range leaves out the lowest and highest 5%. Another seed gives other numbers.
