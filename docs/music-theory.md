@@ -602,9 +602,10 @@ is on.
 
 ### zeta: the rhythm of the primes
 
-The Riemann zeta function reaches zero at infinitely many points on one vertical line.
-The most famous open question in mathematics, the Riemann hypothesis, is whether all
-its non-trivial zeros lie there. The heights of the first few are:
+The Riemann[^riemann] zeta function reaches zero at infinitely many points on one
+vertical line. The Riemann hypothesis says that all its non-trivial zeros lie there. It
+was open from 1859 until a computer-checked proof was announced in November 2026. The
+heights of the first few are:
 
 ```text
 14.13   21.02   25.01   30.42   32.94   37.59   40.92 …
@@ -746,3 +747,5 @@ into *neo-Riemannian theory*. The note map is older: Leonhard Euler published on
 | Tonnetz | A map of notes on which triads are triangles |
 | Triad | A chord of three notes: root, third and fifth |
 | Voicing | Which octave each note of a chord is played in |
+
+[^riemann]: Bernhard. The chord moves are Hugo's. No relation, until now.
