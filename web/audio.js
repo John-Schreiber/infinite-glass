@@ -9,6 +9,39 @@
 
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
   const FADE = 0.02; // time constant for play, pause and fader moves
+  // Tiny silent WAV used on older iOS (before navigator.audioSession) so audio
+  // plays even when the hardware Ring/Silent switch is on.
+  const SILENT_WAV =
+    "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+  let silentAudio = null;
+  const isIOS = () =>
+    /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  /** Ask iOS to treat this page as media playback rather than ambient sound. */
+  function setPlaybackSession(active) {
+    if (navigator.audioSession) {
+      try {
+        navigator.audioSession.type = active ? "playback" : "auto";
+      } catch {
+        // Ignore if the browser disallows changing audioSession.type
+      }
+      return;
+    }
+    if (!isIOS()) return;
+    if (active) {
+      if (!silentAudio) {
+        silentAudio = new Audio(SILENT_WAV);
+        silentAudio.loop = true;
+        silentAudio.playsInline = true;
+        silentAudio.setAttribute("x-webkit-airplay", "deny");
+      }
+      silentAudio.play().catch(() => {});
+    } else {
+      silentAudio?.pause();
+    }
+  }
 
   // For each part: pan, amount of reverb, a typical note and velocity, and the
   // gain in dB that brings that note to the same loudness as in surge_host.py.
@@ -409,10 +442,13 @@
     }
 
     play() {
+      setPlaybackSession(true);
       if (!this.ctx) {
-        this.ctx = new AudioContext({ latencyHint: "playback" });
+        const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+        this.ctx = new AudioCtx({ latencyHint: "playback" });
         this.rig = new Rig(this.ctx);
         this.rig.fade.gain.value = 0;
+        this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
         this.rig.mix(this.control);
         this.next = this.ctx.currentTime + 0.1;
         document.addEventListener("visibilitychange", () => this.playing && this.schedule());
@@ -433,6 +469,7 @@
     pause() {
       this.playing = false;
       this.midi?.pause();
+      setPlaybackSession(false);
       this.fadeTo(0);
       this.suspending = setTimeout(() => this.ctx.suspend(), this.midi ? 0 : 8 * FADE * 1000);
     }

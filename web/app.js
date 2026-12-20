@@ -186,13 +186,22 @@
 
   function togglePlay() {
     try {
-      if (engine.playing) engine.pause();
-      else engine.play();
-      engine.ctx.onstatechange = () => {
-        // iPhones say this when a call or another app takes the sound away
-        if (engine.playing && engine.ctx.state === "interrupted") engine.pause();
-        showPlaying();
-      };
+      if (engine.playing) {
+        engine.pause();
+      } else {
+        $("status").textContent = "";
+        engine.play().catch((error) => {
+          $("status").textContent = `This browser couldn't start the sound (${error.message}).`;
+          showPlaying();
+        });
+      }
+      if (engine.ctx) {
+        engine.ctx.onstatechange = () => {
+          // iPhones say this when a call or another app takes the sound away
+          if (engine.playing && engine.ctx.state === "interrupted") engine.pause();
+          showPlaying();
+        };
+      }
     } catch (error) {
       $("status").textContent = `This browser can't play the music (${error.message}).`;
     }
