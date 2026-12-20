@@ -112,11 +112,14 @@
     }
   }
 
+  const GLIDE_PARTS = new Set(["arp", "bass", "pad", "organ", "brass", "strings", "choir", "synthbass", "synth"]);
+
   function loadMix() {
-    const { levels, muted } = recall(MIX_KEY);
+    const { levels, muted, tuned } = recall(MIX_KEY);
     for (const part of PARTS) {
       if (Number.isFinite(levels?.[part])) control.setLevel(part, levels[part]);
       if (Array.isArray(muted) && muted.includes(part)) control.muted.add(part);
+      if (Array.isArray(tuned) && GLIDE_PARTS.has(part) && tuned.includes(part)) control.tuned.add(part);
     }
   }
 
@@ -351,13 +354,21 @@
         db: element("output"),
         mute: element("button", { type: "button", ariaLabel: `Mute ${name}`, onclick: () => toggle("muted", part) }, "M"),
         solo: element("button", { type: "button", ariaLabel: `Solo ${name}`, onclick: () => toggle("solo", part) }, "S"),
+        tune: GLIDE_PARTS.has(part)
+          ? element("button", {
+              type: "button",
+              title: "Pure-interval glide (just intonation relative to current chord root)",
+              ariaLabel: `Just tuning glide for ${name}`,
+              onclick: () => toggle("tuned", part),
+            }, "J")
+          : null,
         meter: element("i"),
         shown: 0,
       };
       strip.db.htmlFor.add(strip.fader.id);
       strip.row = element("div", { className: "strip" },
         element("label", { htmlFor: strip.fader.id }, name),
-        strip.fader, strip.db, strip.mute, strip.solo,
+        strip.fader, strip.db, strip.mute, strip.solo, strip.tune ?? element("span"),
         element("div", { className: "meter" }, strip.meter));
       for (const type of ["focusin", "pointerdown"]) strip.row.addEventListener(type, () => pick(part));
       strips[part] = strip;
@@ -385,12 +396,13 @@
     control.resetLevels();
     control.muted.clear();
     control.solo.clear();
+    control.tuned.clear();
     applyMix();
   }
 
   function applyMix() {
     engine.mix();
-    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted] });
+    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted], tuned: [...control.tuned] });
     showMix();
   }
 
@@ -404,6 +416,7 @@
       strip.db.textContent = text;
       strip.mute.ariaPressed = String(control.muted.has(part));
       strip.solo.ariaPressed = String(control.solo.has(part));
+      if (strip.tune) strip.tune.ariaPressed = String(control.tuned.has(part));
       strip.row.classList.toggle("silent", control.gain(part) === 0);
     }
   }

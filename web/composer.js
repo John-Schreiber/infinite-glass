@@ -42,12 +42,13 @@
       this.style = "glass";
       this.beat = "wood";
       this.lead = "piano";
-      this.bpm = null;
-      this.tension = 0.5; // null: the style's own tempo
+      this.bpm = null; // null: the style's own tempo
+      this.tension = 0.5;
       Object.assign(this, settings);
       this.resetLevels();
       this.muted = new Set();
       this.solo = new Set();
+      this.tuned = new Set(); // parts using pure-interval glide relative to chord root
       this.temporary = new Map(); // load, contour or hold: [value, expiry]
       this.ops = [];
       this.hits = [];
@@ -572,16 +573,30 @@
       return this.out.sort((a, b) => a.at - b.at || (a.kind > b.kind) - (a.kind < b.kind));
     }
 
+    /** Pure-interval offset (cents) relative to the current chord root, or null. */
+    justCents(part, note) {
+      if (!this.control.tuned?.has(part)) return null;
+      const interval = (((note - this.chord[0]) % 12) + 12) % 12;
+      return JUST[interval] ?? 0;
+    }
+
+    /** Return a Map of notes to pure-interval cents (if tuned) or null. */
+    tunedMap(part, notes) {
+      if (!this.control.tuned?.has(part)) return untuned(notes);
+      return new Map(notes.map((note) => [note, this.justCents(part, note)]));
+    }
+
     emit(at, kind, part, note, velocity, cents, held = true) {
       this.out.push({ at, kind, part, note, velocity, cents, held });
     }
 
     hit(part, note, velocity, length = 1, at = 0) {
-      this.emit(at, "on", part, note, toVelocity(velocity), null, false);
+      const cents = this.justCents(part, note);
+      this.emit(at, "on", part, note, toVelocity(velocity), cents, false);
       const end = this.step + at + length;
       const step = trunc(end);
       if (!this.offs.has(step)) this.offs.set(step, []);
-      this.offs.get(step).push({ at: end % 1, kind: "off", part, note, velocity: 0, cents: null });
+      this.offs.get(step).push({ at: end % 1, kind: "off", part, note, velocity: 0, cents });
     }
 
     /** Sustain exactly these notes; those already sounding ring on. */
@@ -638,7 +653,7 @@
       }
 
       if (this.style !== "adams") {
-        this.hold("pad", untuned(baseHarmony(this.chord, this.load)), 42 + this.load * 22);
+        this.hold("pad", this.tunedMap("pad", baseHarmony(this.chord, this.load)), 42 + this.load * 22);
         this.ensemble();
       }
     }
@@ -649,8 +664,8 @@
       const dark = this.dark();
       const swell = this.lead === "organ" && load >= (dark ? 0.4 : 0.5);
       const brass = voicing.slice(0, 3).map((note) => (dark ? note - 12 : note));
-      this.hold("brass", untuned(swell ? brass : []), 40 + load * 45);
-      this.hold("choir", untuned(dark && load >= 0.6 ? voicing : []), 45 + load * 50);
+      this.hold("brass", this.tunedMap("brass", swell ? brass : []), 40 + load * 45);
+      this.hold("choir", this.tunedMap("choir", dark && load >= 0.6 ? voicing : []), 45 + load * 50);
     }
 
     /** The organ without a dance beat gets the heavy Koyaanisqatsi build. */

@@ -11,17 +11,48 @@ a small set of rules writes every note as it plays.
 
 ## Browser version
 
-It is [online](https://john-schreiber.github.io/infinite-glass/). You can also open
-`web/index.html` yourself, or serve the folder from any static host:
+It is [online](https://john-schreiber.github.io/infinite-glass/) and works as an
+installable offline **PWA** (iOS Safari **Share → Add to Home Screen**, Chrome/Edge
+**Install**, or offline in a Firefox tab). Audio uses **Tone.js** and builds with
+**Vite**:
 
 ```powershell
-uv run --no-project python -m http.server 8000 -d web
+cd web
+npm install
+npm run dev     # local dev server
+npm run build   # production bundle + service worker in web/dist
 ```
 
-It writes the same notes as the desktop version, with simpler sounds of its own
+It writes the same notes as the desktop version, with built-in Tone.js synths
 instead of Surge patches. It has no `computer` source and no UDP, because a web
 page can't use either. The address holds the settings and the piece number, so a
 link shares a piece.
+
+- **Intensity** controls rhythm complexity, voicing density, and arrangement.
+- **Tension** sweeps from **Ambient / Spa** (`0`) through **Even** (`0.5`, original
+  sound) to **Koyaanisqatsi** (`1`), shaping reverb, tone, grit, detune drift,
+  and harmonic detours — and sending **CC 1** (Mod Wheel) and **CC 74**
+  (Brightness / Filter Cutoff) over Web MIDI.
+- **`J` in the mixer** toggles per-instrument just-intonation glide relative to
+  the current chord root (on held `pad`, `brass`, and `choir`, and per-note on
+  the other melodic parts).
+- On **iOS**, playback sets `navigator.audioSession.type = "playback"` (with a
+  silent-audio fallback on older iOS) so sound plays even with the Silent switch on.
+
+### Play Surge XT from the browser (Web MIDI bridge)
+
+To keep all music generation in the browser while playing full Surge XT patches
+on desktop (no DAW required), start a virtual MIDI port (**loopMIDI** on Windows
+or **IAC Driver** on macOS) and run:
+
+```powershell
+uv run surge_midi_bridge.py
+```
+
+Then pick that same MIDI port under **Output** in the web app and press **Play**.
+The bridge reuses `glass.patches` and the terminal `PatchPicker` (`p` to swap
+patches, `j`/`k` to pick a part, `↑`/`↓` level, `m`/`s` mute/solo, `r` reset,
+`--plain` for headless mode).
 
 ## Desktop version
 
