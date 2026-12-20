@@ -499,7 +499,7 @@ import * as Tone from "tone";
         this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
         this.rig.mix(this.control);
         this.rig.setTension(this.control.tension ?? 0.5);
-        this.next = this.ctx.currentTime + 0.1;
+        this.next = this.ctx.currentTime + 0.04;
         document.addEventListener("visibilitychange", () => this.playing && this.schedule());
         this.tick();
       }

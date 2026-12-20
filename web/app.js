@@ -59,6 +59,7 @@
   const control = new Control();
   Object.assign(control, resolve());
   let seed = 0;
+  let tensionAuto = true;
   readHash();
   loadMix();
   const engine = new GlassAudio.Engine(control, seed, hear);
@@ -84,14 +85,20 @@
     for (const key in CHOICES) if (CHOICES[key].includes(hash.get(key))) control[key] = hash.get(key);
     control.bpm = whole(hash.get("bpm"), BPM_RANGE);
     const t = hash.get("tension");
-    control.tension = t !== null && /^\d{1,3}$/.test(t) && t >= 0 && t <= 100 ? Number(t) / 100 : 0.5;
+    if (t !== null && /^\d{1,3}$/.test(t) && t >= 0 && t <= 100) {
+      control.tension = Number(t) / 100;
+      tensionAuto = false;
+    } else {
+      control.tension = 0.5;
+      tensionAuto = true;
+    }
     seed = whole(hash.get("seed"), SEED_RANGE) ?? 0;
   }
 
   function writeHash() {
     const hash = new URLSearchParams(Object.keys(CHOICES).map((key) => [key, control[key]]));
     if (control.bpm) hash.set("bpm", control.bpm);
-    if (Math.abs((control.tension ?? 0.5) - 0.5) > 0.005) hash.set("tension", Math.round(control.tension * 100));
+    if (!tensionAuto) hash.set("tension", Math.round((control.tension ?? 0.5) * 100));
     hash.set("seed", seed);
     history.replaceState(null, "", `#${hash}`);
   }
@@ -215,6 +222,8 @@
 
   function showPlaying() {
     $("play").textContent = engine.playing ? "Pause" : "Play";
+    if (!engine.playing) setText($("status"), "");
+    else if (heard.step < 0) setText($("status"), "Starting…");
     wake();
   }
 
@@ -231,13 +240,34 @@
   }
 
   function setTension(value, persist = true) {
+    if (value === null) {
+      tensionAuto = true;
+      $("tension-reset").ariaPressed = "true";
+      if (persist) writeHash();
+      return;
+    }
+    tensionAuto = false;
     const clamped = clamp(value, 0, 1);
     control.tension = clamped;
     engine.setTension(clamped);
     $("tension").value = Math.round(clamped * 100);
     setText($("tension-now"), clamped.toFixed(2));
-    $("tension-reset").ariaPressed = String(Math.abs(clamped - 0.5) < 0.005);
+    $("tension-reset").ariaPressed = "false";
     if (persist) writeHash();
+  }
+
+  function autoTension(step) {
+    if (!tensionAuto) return;
+    const mood = step.chord[1] === "min" ? 0.08 : -0.08;
+    const leadBias = step.lead === "organ" ? 0.08 : 0;
+    const beatBias = step.beat === "moroder" ? 0.05 : step.beat === "none" ? -0.04 : 0;
+    const target = clamp(0.18 + step.load * 0.7 + mood + leadBias + beatBias, 0, 1);
+    const next = (control.tension ?? 0.5) + (target - (control.tension ?? 0.5)) * 0.15;
+    control.tension = next;
+    engine.setTension(next);
+    $("tension").value = Math.round(next * 100);
+    setText($("tension-now"), next.toFixed(2));
+    $("tension-reset").ariaPressed = "true";
   }
 
   // Output -------------------------------------------------------------------
@@ -482,6 +512,11 @@
       loads.push(step.load);
       if (loads.length > 300) loads.shift();
     }
+    autoTension(step);
+    if (engine.playing) {
+      const adamsIntro = step.style === "adams" && step.step - step.composer.styleStep < 32;
+      setText($("status"), adamsIntro ? "Opening on soft strings — full ensemble joins in a few seconds…" : "");
+    }
     heard = step;
   }
 
@@ -711,7 +746,13 @@
   pick(picked);
   showSettings();
   showMix();
-  setTension(control.tension ?? 0.5, false);
+  if (tensionAuto) {
+    $("tension").value = Math.round((control.tension ?? 0.5) * 100);
+    setText($("tension-now"), (control.tension ?? 0.5).toFixed(2));
+    $("tension-reset").ariaPressed = "true";
+  } else {
+    setTension(control.tension ?? 0.5, false);
+  }
   readColours();
   new ResizeObserver(resizeCanvas).observe(canvas);
 
@@ -719,7 +760,7 @@
   $("load").oninput = () => setLoad($("load").valueAsNumber / 100);
   $("load-auto").onclick = () => setLoad(null);
   $("tension").oninput = () => setTension($("tension").valueAsNumber / 100);
-  $("tension-reset").onclick = () => setTension(0.5);
+  $("tension-reset").onclick = () => setTension(null);
   $("bpm").onchange = () => {
     const bpm = $("bpm").valueAsNumber;
     set({ bpm: bpm ? Math.round(clamp(bpm, ...BPM_RANGE)) : null });
@@ -750,7 +791,8 @@
   window.addEventListener("hashchange", () => {
     const old = seed;
     readHash();
-    setTension(control.tension ?? 0.5, false);
+    if (tensionAuto) $("tension-reset").ariaPressed = "true";
+    else setTension(control.tension ?? 0.5, false);
     if (seed !== old) engine.restart(seed);
     set({});
   });
