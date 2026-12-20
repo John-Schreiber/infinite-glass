@@ -4,8 +4,9 @@
 
 "use strict";
 
+import * as Tone from "tone";
+
 (() => {
-  const Tone = globalThis.Tone;
   const { PARTS, Composer } = Glass;
 
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
@@ -48,22 +49,22 @@
   // gain in dB that brings that note to the same loudness as in surge_host.py.
   // Touch is how strongly velocity changes the volume.
   const VOICES = {
-    arp: { pan: -0.1, wet: 0.3, note: 67, velocity: 65, trim: -13.9 },
+    arp: { pan: -0.05, wet: 0.3, note: 67, velocity: 65, trim: -13.9 },
     bass: { pan: 0, wet: 0.08, note: 55, velocity: 78, trim: -15.2 },
-    pad: { pan: 0.1, wet: 0.5, note: 43, velocity: 52, trim: -26.1 },
-    claves: { pan: 0.35, wet: 0.3, note: 84, velocity: 88, trim: -6.3 },
-    wood: { pan: -0.4, wet: 0.25, note: 67, velocity: 60, trim: -9.2 },
-    tom: { pan: 0.15, wet: 0.25, note: 48, velocity: 70, trim: -13.2 },
-    shaker: { pan: 0.5, wet: 0.15, note: 60, velocity: 32, trim: -11.5 },
-    organ: { pan: 0.1, wet: 0.1, note: 70, velocity: 95, touch: 0.5, trim: -11 },
-    brass: { pan: 0.3, wet: 0.35, note: 62, velocity: 75, trim: -27.3 },
-    strings: { pan: -0.3, wet: 0.35, note: 66, velocity: 80, trim: -22.9 },
-    choir: { pan: -0.1, wet: 0.6, note: 62, velocity: 80, trim: -22 },
+    pad: { pan: 0.05, wet: 0.5, note: 43, velocity: 52, trim: -26.1 },
+    claves: { pan: 0.18, wet: 0.3, note: 84, velocity: 88, trim: -6.3 },
+    wood: { pan: -0.2, wet: 0.25, note: 67, velocity: 60, trim: -9.2 },
+    tom: { pan: 0.08, wet: 0.25, note: 48, velocity: 70, trim: -13.2 },
+    shaker: { pan: 0.25, wet: 0.15, note: 60, velocity: 32, trim: -11.5 },
+    organ: { pan: 0.05, wet: 0.1, note: 70, velocity: 95, touch: 0.5, trim: -11 },
+    brass: { pan: 0.15, wet: 0.35, note: 62, velocity: 75, trim: -27.3 },
+    strings: { pan: -0.15, wet: 0.35, note: 66, velocity: 80, trim: -22.9 },
+    choir: { pan: -0.05, wet: 0.6, note: 62, velocity: 80, trim: -22 },
     synthbass: { pan: 0, wet: 0.02, note: 45, velocity: 95, trim: -16.1 },
     kick: { pan: 0, wet: 0.03, note: 48, velocity: 100, trim: -5.5 },
-    hat: { pan: 0.25, wet: 0.05, note: 72, velocity: 80, trim: -11.2 },
-    clap: { pan: -0.15, wet: 0.25, note: 60, velocity: 90, trim: 4.3 },
-    synth: { pan: 0.2, wet: 0.15, note: 76, velocity: 85, trim: -9.7 },
+    hat: { pan: 0.12, wet: 0.05, note: 72, velocity: 80, trim: -11.2 },
+    clap: { pan: -0.08, wet: 0.25, note: 60, velocity: 90, trim: 4.3 },
+    synth: { pan: 0.1, wet: 0.15, note: 76, velocity: 85, trim: -9.7 },
   };
 
   const MELODIC_DRIFT = new Set(["arp", "pad", "organ", "brass", "strings", "choir"]);
@@ -246,7 +247,7 @@
 
     /** Three singers to a note, side by side. */
     choir(v, note) {
-      for (const [detune, pan] of [[-6, -0.8], [0, 0], [5, 0.8]]) {
+      for (const [detune, pan] of [[-6, -0.35], [0, 0], [5, 0.35]]) {
         const place = v.attach(new Tone.Panner(pan), v.env);
         v.osc(v.rig.waves.sung, hertz(note), 1, place, detune);
       }
@@ -390,7 +391,7 @@
       const input = new Tone.Gain(10 ** (trim / 20));
       const swell = new Tone.Gain(1);
       const fader = new Tone.Gain(1);
-      const panner = new Tone.Panner(pan);
+      const panner = new Tone.Panner({ pan, channelCount: 2 });
       const meter = this.ctx.createAnalyser();
       meter.fftSize = this.scratch.length;
       if (part === "strings") this.tremolo(input, swell);
@@ -416,7 +417,8 @@
 
     /** Takes the edge off the high voices. */
     soften(from, to) {
-      const first = new Tone.Filter({ type: "lowpass", frequency: 4300, Q: -5.3 });
+      // Tone.js expects linear Q >= 0; -5.3 dB ≈ 0.54.
+      const first = new Tone.Filter({ type: "lowpass", frequency: 4300, Q: 0.54 });
       const second = new Tone.Filter({ type: "lowpass", frequency: 4300, Q: 2.3 });
       from.connect(first);
       first.connect(second);
@@ -490,12 +492,10 @@
 
     play() {
       setPlaybackSession(true);
+      const starting = Tone.start();
       if (!this.ctx) {
-        const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
-        this.ctx = new AudioCtx({ latencyHint: "playback" });
-        Tone.setContext(new Tone.Context(this.ctx));
+        this.ctx = Tone.getContext().rawContext;
         this.rig = new Rig(this.ctx);
-        this.rig.fade.gain.value = 0;
         this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
         this.rig.mix(this.control);
         this.rig.setTension(this.control.tension ?? 0.5);
@@ -507,7 +507,7 @@
       this.playing = true;
       this.fadeTo(this.midi ? 0 : 1);
       this.midi?.resume();
-      return Tone.start();
+      return starting;
     }
 
     fadeTo(gain) {
