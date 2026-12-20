@@ -22,8 +22,8 @@ from textual.screen import ModalScreen
 from textual.widget import Widget
 from textual.widgets import Button, Footer, Input, OptionList, Select, Static
 
-from composer import chord_name
-from control import CHOICES, DEFAULT_TTL
+from .composer import chord_name
+from .control import CHOICES, DEFAULT_TTL
 
 LABELS = {  # where capitalizing the name is not enough
     "ecc": "Elliptic curve",

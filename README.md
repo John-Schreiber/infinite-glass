@@ -174,7 +174,7 @@ to play those channels with a bend range of 2 semitones. Patches don't apply.
 on a network you trust.
 
 Send one JSON object per packet, up to 1,400 bytes.
-[control.schema.json](control.schema.json) is the formal definition. You can also
+[glass/control.schema.json](glass/control.schema.json) is the formal definition. You can also
 pipe the same messages in, one per line; that uses the text version.
 
 | Field | Value | Takes effect |
@@ -253,7 +253,7 @@ set it up again, unzip `surge-xt-win64-1.3.4-portable-install.zip` from the
 into `surge/xt`.
 
 The built-in sounds, levels and pan positions are in `VOICES` in
-[surge_host.py](surge_host.py).
+[glass/surge_host.py](glass/surge_host.py).
 
 ## How it works
 
@@ -279,15 +279,15 @@ intervals within about a second, while the strings and piano stay put.
 
 | File | Contents |
 |---|---|
-| [sources.py](sources.py) | The six sources |
-| [composer.py](composer.py) | Chords, rhythm, styles and beats; notes out, no sound |
-| [control.py](control.py) | Settings, volumes, stdin and UDP |
-| [surge_host.py](surge_host.py) | Runs Surge XT; patches and levels |
-| [settings.py](settings.py) | Defaults and presets |
-| [patches.py](patches.py) | Which patch plays each part |
-| [engine.py](engine.py) | Timing, mixing and audio output |
-| [midi.py](midi.py) | MIDI output |
-| [gui.py](gui.py) | The GUI |
+| [glass/sources.py](glass/sources.py) | The six sources |
+| [glass/composer.py](glass/composer.py) | Chords, rhythm, styles and beats; notes out, no sound |
+| [glass/control.py](glass/control.py) | Settings, volumes, stdin and UDP |
+| [glass/surge_host.py](glass/surge_host.py) | Runs Surge XT; patches and levels |
+| [glass/settings.py](glass/settings.py) | Defaults and presets |
+| [glass/patches.py](glass/patches.py) | Which patch plays each part |
+| [glass/engine.py](glass/engine.py) | Timing, mixing and audio output |
+| [glass/midi.py](glass/midi.py) | MIDI output |
+| [glass/gui.py](glass/gui.py) | The GUI |
 | [web/](web/) | Browser version; `composer.js` is a port of the first two |
 
 Run the tests with:
@@ -301,7 +301,7 @@ uv run --no-project --with pytest --with pytest-xdist --with jsonschema --with p
 - **`Surge XT.vst3 not found`**: see Install Surge XT, or pass `--surge`.
 - **`Surge did not load ...` or `... is silent`**: that patch doesn't work.
   Choose another.
-- **Crackling**: raise `latency=0.4` in `engine.py`.
+- **Crackling**: raise `latency=0.4` in `glass/engine.py`.
 - **Wrong speakers**: the program uses the Windows default output device.
 
 ## Licence

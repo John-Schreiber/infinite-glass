@@ -12,9 +12,9 @@ pytest.importorskip("textual")
 
 from textual import events
 
-import gui
-from composer import Composer
-from control import CHOICES, PARTS, Control
+from glass import gui
+from glass.composer import Composer
+from glass.control import CHOICES, PARTS, Control
 
 
 FEW = "arp", "bass", "pad", "tom", "hat"  # enough for most tests, and faster
@@ -573,26 +573,27 @@ def test_presets_by_keyboard():
 @pytest.mark.parametrize("size", [(80, 24), (110, 32)])
 def test_presets_by_mouse(size):
     async def check(app, pilot, control):
+        async def click(*args, **options):
+            await pilot.click(*args, **options)
+            await pilot.pause()  # dialogs open and close a moment later
+
         presets = app.presets
-        await pilot.click("#presets")
-        await pilot.pause()
+        await click("#presets")
         picker = app.screen
         box = picker.query_one(".box").region
         for widget in picker.query(".box *"):
             assert widget.region.area and box.contains_region(widget.region), widget
-        await pilot.click("OptionList", offset=(5, 2))
-        await pilot.pause()
+        await click("OptionList", offset=(5, 2))
         assert presets.calls == [("use", "My [b]sound")] and app.screen is picker
-        await pilot.click("#save")
+        await click("#save")
         assert app.screen.query_one("Input").value == "My [b]sound"
-        await pilot.click("#yes")
-        await pilot.click("#close")  # don't replace it
+        await click("#yes")
+        await click("#close")  # don't replace it
         assert len(presets.calls) == 1 and app.screen is picker
-        await pilot.click("#defaults")
-        await pilot.click("#yes")
-        await pilot.pause()
+        await click("#defaults")
+        await click("#yes")
         assert presets.calls[-1] == ("save_defaults",)
-        await pilot.click("#close")
+        await click("#close")
         assert len(app.screen_stack) == 1
 
     drive(check, size, engine=with_patches())
@@ -606,7 +607,7 @@ def test_every_choice_has_a_blurb():
 
 
 def test_web_version_has_the_same_blurbs():
-    page = (Path(gui.__file__).parent / "web/app.js").read_text(encoding="utf-8")
+    page = (Path(gui.__file__).parents[1] / "web/app.js").read_text(encoding="utf-8")
     for name in CHOICES:
         for value, blurb in gui.BLURBS[name].items():
             assert value == "computer" or blurb in page

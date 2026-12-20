@@ -15,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 SAMPLE_RATE = 48000
 SILENCE = 1e-5  # peak level (-100 dB) below which a patch counts as silent
 
@@ -136,7 +136,7 @@ def find_surge(explicit: str | None = None) -> tuple[Path, Path]:
     """Locate Surge XT.vst3 and its SurgeXTData patch folder."""
     common = Path(os.environ.get("CommonProgramFiles", r"C:\Program Files\Common Files"))
     options = [Path(explicit)] if explicit else [
-        HERE / "surge/xt/Surge Synth Team/Surge XT.vst3",
+        ROOT / "surge/xt/Surge Synth Team/Surge XT.vst3",
         common / "VST3/Surge Synth Team/Surge XT.vst3",
         common / "VST3/Surge XT.vst3",
     ]
@@ -185,7 +185,7 @@ def load_surge(vst: Path):
 
     # Surge lists its whole patch and wavetable library at each start, which
     # takes a second. We load patches ourselves, so show it a folder without one.
-    os.environ["SURGE_DATA_HOME"] = str(HERE)
+    os.environ["SURGE_DATA_HOME"] = str(ROOT)
     VST3Plugin.__set_initial_parameter_values__ = lambda self, values: None
     VST3Plugin._get_parameters = lambda self: {}
     return VST3Plugin(str(plugin_file(vst)))

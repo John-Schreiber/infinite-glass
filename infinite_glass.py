@@ -14,9 +14,9 @@ import math
 import sys
 import time
 
-from composer import Composer
-from control import CHOICES, PARTS, Control
-from settings import Presets, Settings
+from glass.composer import Composer
+from glass.control import CHOICES, PARTS, Control
+from glass.settings import Presets, Settings
 
 
 def address(text: str) -> tuple[str, int]:
@@ -114,8 +114,8 @@ def load_voices(patches) -> dict:
 
 
 def surge_engine(args, options: dict, settings: Settings, composer: Composer, show):
-    from engine import Engine
-    from patches import Patches
+    from glass.engine import Engine
+    from glass.patches import Patches
 
     patches = Patches(args.surge, settings)
     try:
@@ -132,7 +132,7 @@ def surge_engine(args, options: dict, settings: Settings, composer: Composer, sh
 
 
 def midi_engine(args, composer: Composer, show):
-    import midi
+    from glass import midi
 
     try:
         port = midi.open_port(args.midi)
@@ -202,7 +202,7 @@ class Keys:
 def main() -> None:
     args = parse_args()
     if args.list_patches is not None:
-        from patches import Patches
+        from glass.patches import Patches
 
         word = args.list_patches.lower()
         print(*(n for n in Patches(args.surge).names if word in n.lower()), sep="\n")
@@ -225,7 +225,7 @@ def main() -> None:
     if args.dry_run:
         return dry_run(composer, args.seconds or 120)
     if args.save_midi:
-        import midi
+        from glass import midi
 
         try:
             midi.save(composer, args.save_midi, args.seconds or 180, args.midi_tuning)
@@ -263,7 +263,7 @@ def main() -> None:
         except KeyboardInterrupt:
             print("Stopped.")
     else:
-        import gui
+        from glass import gui
 
         engine.start()
         gui.run(engine, udp)

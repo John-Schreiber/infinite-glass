@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from composer import Composer
-from control import CHOICES, PARTS, Control, parse
+from glass.composer import Composer
+from glass.control import CHOICES, PARTS, Control, parse
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((ROOT / "control.schema.json").read_text())
+SCHEMA = json.loads((ROOT / "glass/control.schema.json").read_text())
 
 GOOD = [
     {"load": 0}, {"load": 1}, {"op": "P"}, {"contour": 3}, {"contour": 2.0},

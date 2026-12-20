@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from control import PARTS
-from surge_host import VOICES, SurgeVoice, find_surge
+from .control import PARTS
+from .surge_host import VOICES, SurgeVoice, find_surge
 
 USER_PATCHES = Path.home() / "Documents/Surge XT/Patches"
 

@@ -5,9 +5,9 @@ import json
 import pytest
 
 pytest.importorskip("pedalboard")
-from patches import Patches
-from settings import Settings
-from surge_host import VOICES
+from glass.patches import Patches
+from glass.settings import Settings
+from glass.surge_host import VOICES
 
 
 @pytest.fixture

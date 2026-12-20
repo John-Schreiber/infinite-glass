@@ -4,9 +4,9 @@ import numpy as np
 import pytest
 
 pytest.importorskip("pedalboard")
-from composer import Composer
-from control import PARTS, Control
-from engine import SAMPLE_RATE, Engine
+from glass.composer import Composer
+from glass.control import PARTS, Control
+from glass.engine import SAMPLE_RATE, Engine
 
 
 class FakeVoice:

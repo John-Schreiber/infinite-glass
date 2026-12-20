@@ -14,7 +14,7 @@ import time
 
 import mido
 
-from composer import Composer, Event
+from .composer import Composer, Event
 
 # part: channel (counting from 0), General MIDI program, semitones to add
 PARTS = {

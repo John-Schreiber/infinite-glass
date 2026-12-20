@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from composer import Composer
-from control import CHOICES, Control
+from glass.composer import Composer
+from glass.control import CHOICES, Control
 
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(not NODE, reason="needs Node.js")
@@ -128,7 +128,7 @@ MIDI_RUNS = [
 @needs_node
 def test_same_midi():
     pytest.importorskip("mido")
-    from midi import Translator
+    from glass.midi import Translator
 
     for run, line in zip(MIDI_RUNS, dump(MIDI_RUNS, "midi")):
         composer = Composer(Control(mix_file=None, **run["settings"]), run["seed"])

@@ -5,9 +5,9 @@ from itertools import product
 
 import pytest
 
-from composer import GLASS_OPS, Composer, chord_name, transform_triad
-from control import CHOICES, Control
-from sources import SOURCES
+from glass.composer import GLASS_OPS, Composer, chord_name, transform_triad
+from glass.control import CHOICES, Control
+from glass.sources import SOURCES
 
 NO_CPU = [s for s in CHOICES["source"] if s != "computer"]
 

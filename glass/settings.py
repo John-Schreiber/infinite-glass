@@ -10,9 +10,9 @@ import json
 import os
 from pathlib import Path
 
-from control import CHOICES, PARTS, Control, fields, parse_settings
+from .control import CHOICES, PARTS, Control, fields, parse_settings
 
-FILE = Path(__file__).resolve().parent / "settings.json"
+FILE = Path(__file__).resolve().parent.parent / "settings.json"
 OPTIONS = (*CHOICES, "bpm", "levels", "patches")
 BUILT_IN = {name: getattr(Control(mix_file=None), name) for name in (*CHOICES, "bpm")}
 

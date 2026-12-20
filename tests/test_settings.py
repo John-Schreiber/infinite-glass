@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from control import CHOICES, Control
-from settings import Presets, Settings
+from glass.control import CHOICES, Control
+from glass.settings import Presets, Settings
 
 ROOT = Path(__file__).resolve().parent.parent
 

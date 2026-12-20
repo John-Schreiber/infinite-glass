@@ -31,7 +31,7 @@ HIT_PARTS = ("claves", "wood", "tom", "shaker")
 MESSAGE = ("v", "from", "seq", "ttl", "load", "op", "contour", "hold", "hit", "set", "get")
 MAX_PACKET = 1400
 DEFAULT_TTL = 30
-MIX_FILE = Path(__file__).resolve().parent / "mix.json"
+MIX_FILE = Path(__file__).resolve().parent.parent / "mix.json"
 
 
 def number(value, low: float, high: float, what: str) -> float:

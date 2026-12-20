@@ -11,8 +11,8 @@ import math
 from collections import defaultdict, deque
 from typing import NamedTuple
 
-from control import Control
-from sources import GLASS_CYCLES, GLASS_OPS, SOURCES, Source
+from .control import Control
+from .sources import GLASS_CYCLES, GLASS_OPS, SOURCES, Source
 
 
 class Event(NamedTuple):

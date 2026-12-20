@@ -11,8 +11,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from composer import Composer, Event
-from surge_host import SAMPLE_RATE, bend_message
+from .composer import Composer, Event
+from .surge_host import SAMPLE_RATE, bend_message
 
 BLOCK = 2048
 TUNED_CHANNELS = range(1, 15)  # MPE: one channel per held note, so each can bend

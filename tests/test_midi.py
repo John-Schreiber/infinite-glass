@@ -6,10 +6,10 @@ from itertools import product
 import pytest
 
 mido = pytest.importorskip("mido")
-from composer import Composer
-from control import CHOICES, PARTS, Control
-from midi import DRUM_NOTES, DRUMS, MidiEngine, save
-from midi import PARTS as CHANNELS
+from glass.composer import Composer
+from glass.control import CHOICES, PARTS, Control
+from glass.midi import DRUM_NOTES, DRUMS, MidiEngine, save
+from glass.midi import PARTS as CHANNELS
 
 
 def perform(seconds, tuning=False, each=lambda engine, now: None, **settings):
