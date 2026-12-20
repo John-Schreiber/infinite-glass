@@ -3,6 +3,11 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   base: "./",
+  server: {
+    fs: {
+      allow: [".."],
+    },
+  },
   plugins: [
     VitePWA({
       registerType: "autoUpdate",

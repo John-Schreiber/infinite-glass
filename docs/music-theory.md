@@ -1,12 +1,15 @@
 # The music theory of Infinite Glass
 
-This explains every musical decision the program makes: which chord comes next, how
-the notes are spread out, where the accents fall, and why it can run for hours
-without wandering off or going stale.
+How Infinite Glass chooses chords, spreads notes across registers, places
+accents, and runs indefinitely without sounding random.
 
-It assumes you know what major and minor chords are. Everything else is explained
-on the way, and there is a [glossary](#glossary) at the end. The ▶ links open the
-browser version with the right settings; press Start there.
+It started while reading about Philip Glass and noticing two unrelated Riemanns
+in the same week: *neo-Riemannian* chord moves (Hugo Riemann) and the
+*Generalized Riemann Hypothesis* / zeta zeros (Bernhard Riemann).
+
+If you know the difference between a major and a minor chord, you have enough
+background for the rest of this page. There's a [glossary](#glossary) at the
+end. Any ▶ link loads those settings directly into the player.
 
 1. [The idea in one page](#1-the-idea-in-one-page)
 2. [Harmony: three moves](#2-harmony-three-moves)
@@ -27,58 +30,69 @@ browser version with the right settings; press Start there.
 
 ## 1. The idea in one page
 
-Minimalist music keeps most things still so that you notice the one thing that
-moves. The program does this in three layers that run independently:
+Minimalist music holds almost everything steady so your ear leans in and notices
+the one thing that moves. Infinite Glass works the same way, splitting the music
+into three layers that run side by side:
 
-| Layer | What repeats | What changes |
+| Layer | What stays steady | What moves |
 |---|---|---|
-| Harmony | Two of the chord's three notes | The third note, every 5 to 25 seconds |
-| Rhythm | A steady stream of eighth notes | Where the accents fall |
-| Intensity | The same instruments and patterns | Loudness, register, density |
+| Harmony | Two of the chord's three notes | The remaining third note, shifting every 5 to 25 seconds |
+| Rhythm | An unbroken stream of eighth notes | Where the accents land |
+| Intensity | The same core instruments and figures | Loudness, register, and ensemble density |
 
-A *source* steers all three. It is a number sequence, such as the steps of the
-golden ratio, that answers a few questions whenever a chord ends: how intense
-should it get, which chord is next, which arpeggio shape, and how long to stay.
+Steering all three layers is a *source* — a mathematical sequence (like steps of
+the golden ratio, or zeros of the zeta function) that answers a handful of
+simple questions whenever a chord finishes: how intense should things get next,
+which chord neighbor should we step to, which arpeggio contour should we trace,
+and how long should we linger?
 
-The source never picks notes. It picks among moves that all sound good, so even a
-chaotic source gives smooth music.
+Crucially, the source never picks raw notes out of a hat. It only chooses among
+musical moves that already belong together — which is why even a chaotic weather
+equation turns into smooth, coherent music.
 
 ## 2. Harmony: three moves
 
-Every chord is a major or minor triad. Every chord change is one of three moves,
-and each move changes a single note. The moves come from
-[neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory):
+Every chord in the engine is a simple major or minor triad, and every chord
+change is one of just three moves. Each move keeps two notes right where they
+are and nudges the single remaining note by a step. Music theorists call this
+world [neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory):
 
-| Move | From C major | From C minor | The moving note |
+| Move | From C major | From C minor | How far the single note moves |
 |---|---|---|---|
 | **P**, parallel | C → Cm (E → E♭) | Cm → C (E♭ → E) | A semitone |
 | **L**, leading-tone exchange | C → Em (C → B) | Cm → A♭ (G → A♭) | A semitone |
 | **R**, relative | C → Am (G → A) | Cm → E♭ (C → B♭) | A whole tone |
 
-Each has its own colour:
+Listen to them one by one and you can feel each move's distinct personality:
 
-- **P** keeps the root and fifth and flips the mode. The light changes, the place
-  doesn't.
-- **L** moves one note by a semitone and lands on a new root. It floats.
-- **R** goes to the chord that shares the key signature. It is the warmest and the
-  least surprising.
+- **P** holds the root and fifth fast and flips the third between major and
+  minor. You haven't left the room — someone just dimmed or brightened the
+  light.
+- **L** slides one note by a half step and unexpectedly lands you on a brand-new
+  root. It has a weightless, floating quality.
+- **R** steps between relative major and minor — the two chords that share a
+  classical key signature. It feels warm, familiar, and unhurried.
 
-Two properties matter for everything that follows:
+Two neat symmetries shape everything built on top of these moves:
 
-- **Every move flips the mode.** Major always goes to minor and minor to major, so
-  light and shade alternate.
-- **Every move undoes itself.** P twice, L twice or R twice brings you back to the
-  same chord.
+- **Every move flips the mode.** Major always steps to minor, and minor always
+  steps to major, so brightness and shadow trade places with every chord.
+- **Every move is its own undo button.** Do **P** twice, **L** twice, or **R**
+  twice, and you're right back where you started.
 
-There are no dominant chords and no cadences. Classical harmony creates tension
-that asks for a resolution. Here each chord is simply next door to the last one, so
-the music never needs to arrive and can go on.
+Notice what is missing: there are no dominant seventh chords and no V–I
+cadences. Classical harmony builds up gravitational tension that demands to
+resolve home. Here, every chord is simply next-door neighbors with the last one
+— the music never *has* to conclude, so it can wander happily as long as you let
+it play.
 
 ### The map
 
-Put notes a fifth apart on horizontal lines, and major and minor thirds on the
-diagonals. Every triangle is then a triad, and each move flips a triangle over one
-of its edges. This map is called the *Tonnetz*. The browser version draws it live.
+If you lay out fifths horizontally and stack major and minor thirds along the
+diagonals, every little triangle on the grid forms a triad — and each P, L, or R
+move simply flips a triangle across one of its three edges. Theorists call this
+lattice the *Tonnetz* ("tone-network"), and the browser version draws it live as
+the music plays:
 
 ```text
      A ─────── E ─────── B
@@ -94,207 +108,247 @@ F ─────── C ─────── G ─────── D
      A♭ ────── E♭ ────── B♭
 ```
 
-Point-up triangles are major, point-down ones minor. From C major, P flips over the
-edge C–G below it to Cm, L flips over E–G to Em, and R flips over C–E to Am.
+Triangles pointing up are major; triangles pointing down are minor. Starting
+from C major in the middle, **P** flips across the horizontal C–G edge down into
+Cm, **L** flips across E–G into Em, and **R** flips across C–E into Am.
 
-The map continues in every direction and wraps around, because twelve fifths lead
-back to the same note. There are only 24 triangles, one for each major and minor
-triad.
+In equal temperament, twelve fifths bring you full circle back to your starting
+pitch, so this flat sheet really wraps around like a donut (a torus) containing
+exactly 24 triangles — one for every major and minor triad.
 
 ### Cycles
 
-Repeating a pair of moves travels around the map in a ring:
+Alternating a pair or trio of moves walks cleanly around a closed ring on the
+map:
 
-| Moves | Chords before it repeats | Path from C |
+| Moves | Chords before repeating | Path starting from C |
 |---|---|---|
 | P L P L … | 6 | C Cm A♭ A♭m E Em |
 | P R P R … | 8 | C Cm E♭ E♭m F♯ F♯m A Am |
 | L R L R … | all 24 | C Em G Bm D F♯m A C♯m E … |
-| P L R P L R | 6, all containing one note | C Cm A♭ Fm F Am |
+| P L R P L R | 6, all sharing one common note | C Cm A♭ Fm F Am |
 
-The last row is the hexagon of triangles around the note C on the map. It is the
-basis of the original progression.
+Look closely at that bottom row: those six triangles form a neat hexagon wrapped
+around the single central vertex **C**. That little hexagon is the secret behind
+Infinite Glass's home progression.
 
-The program prints C# for D♭ and Ab for G♯, and so on. On this map they are the
-same chord.
+(In the UI, chords print with simple ASCII accidentals — `C#` for D♭, `Ab` for
+G♯, and so on. On an equal-tempered Tonnetz, enharmonic twins share the exact
+same triangle.)
 
-▶ [Try the moves](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=none&lead=piano):
-the buttons P, L and R play the move you choose, starting with the next rhythmic
-cycle. The progression then carries on from wherever your move led.
+▶ [Try the moves yourself](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=none&lead=piano):
+clicking the **P**, **L**, and **R** buttons queues up whichever flip you'd like
+at the next rhythmic cycle, and the progression smoothly picks up from wherever
+you steer it.
 
 ## 3. The original progression
 
-With the source `glass`, or with the freedom `strict`, the chords are always these:
+Whenever you choose the `glass` source — or set freedom to `strict` with any
+source — the harmony traces this eight-chord arch:
 
 ```text
 Cm ─L→ Ab ─R→ Fm ─P→ F ─L→ Am ─L→ F ─P→ Fm ─R→ Ab ─L→ Cm
  home                     turning point                home
 ```
 
-The moves read L R P L L P R L, which is the same backwards. Since each move undoes
-itself, the second half retraces the first, and the music always gets home.
+Read the letters across: **L R P L L P R L**. It's a palindrome! Because each
+individual move undoes itself, the second half simply walks backward along its
+own footprints, guaranteeing a gentle return to C minor.
 
-**All five chords contain the note C.** C is the root of Cm, the third of Ab, the
-fifth of Fm and F, and the third of Am. The walk goes five sixths of the way round
-the hexagon around C, turns, and comes back. The one chord with a C that it never
-reaches is C major.
+Better still, **every single chord in the loop contains the note C.** C is the
+root of Cm, the major third of A♭, the fifth of both Fm and F, and the minor
+third of Am. On the Tonnetz, the music walks five-sixths of the way around the
+C hexagon, pauses at Am, turns around, and strolls home — stopping just shy of
+C major, the one C-chord left unvisited.
 
-That is why the loop feels like one place in changing light. The C stays put and
-changes its meaning. In the piano part it is at the bottom and the top of every
-chord:
+That shared pivot pitch is why the loop feels less like traveling somewhere else
+and more like watching afternoon light shift across the same room. C stays
+anchored at both the bottom and top of the piano voicing while its harmonic
+meaning keeps changing underneath:
 
 | Chord | Piano notes | What moved |
 |---|---|---|
 | Cm | C4 E♭4 G4 C5 | |
-| Ab | C4 E♭4 A♭4 C5 | G up to A♭ |
-| Fm | C4 F4 A♭4 C5 | E♭ up to F |
-| F | C4 F4 A4 C5 | A♭ up to A |
-| Am | C4 E4 A4 C5 | F down to E |
+| Ab | C4 E♭4 A♭4 C5 | G steps up to A♭ |
+| Fm | C4 F4 A♭4 C5 | E♭ steps up to F |
+| F | C4 F4 A4 C5 | A♭ steps up to A |
+| Am | C4 E4 A4 C5 | F slips down to E |
 
-The second half undoes these one by one. The top inner voice climbs G, A♭, A and
-then sinks back, which is the closest thing the loop has to a melody.
+On the way back home, each tiny step reverses in turn. Listen to the upper inner
+voice and you'll catch a quiet three-note ascent — G, A♭, A — before it sighs
+back down, the closest thing this music has to a sung melody.
 
-With the source `glass`, intensity follows the same arch. It is lowest at home and
-highest around Am. Intense chords also use longer rhythmic cycles, so they last
-longer: about 10 seconds near home and 25 near the turn. In the default settings
-the loop takes 2 minutes 30 seconds.
+With the `glass` source, intensity traces that exact same arch: hushed around Cm
+at home, cresting near the Am turning point. Higher intensity also stretches out
+the rhythmic cycles, so chords linger longer at the peak (roughly 25 seconds
+near Am versus 10 seconds near Cm). At default settings, one full arch takes
+about two and a half minutes.
 
-▶ [Hear the loop](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=wood&lead=piano)
+▶ [Hear the home loop](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=wood&lead=piano)
 
 ## 4. Freedom: how far from home
 
-**`strict`** plays only the progression above. Each chord lasts four rhythmic
-cycles. The source still controls intensity and arpeggio shape, so a source that
-never repeats gives an endless set of variations over a fixed ground. This is how a
-passacaglia works.
+**`strict`** locks harmony to the eight-move C minor arch above, giving each
+chord four rhythmic cycles. Even here, though, a non-repeating source keeps
+reshaping the intensity and arpeggio contours over that repeating bass and chord
+cycle — essentially a modern, endless passacaglia.
 
-**`varied`** adds trips. At home, the source may ask for a visit to a neighbouring
-minor key. The whole eight-move progression is then played from there, and the same
-way leads back:
+**`varied`** lets the music pack an overnight bag. Whenever the progression
+arrives home at Cm, the source can ask for a side trip into a neighboring minor
+key (G minor or F minor), play the entire eight-move arch centered there, and
+retrace its steps back to Cm:
 
 ```text
 To G minor:  Cm Eb │ Gm Eb Cm C Em C Cm Eb Gm │ Eb Cm
 To F minor:  Cm Ab │ Fm C# Bbm Bb Dm Bb Bbm C# Fm │ Ab Cm
 ```
 
-Two trips never follow each other directly, so you always hear home in between. The
-note that all chords share shifts with the key: C at home, G in G minor and F in F
-minor. The source also decides how many cycles each chord lasts.
+It never chains two excursions back-to-back, so you always touch home base in
+between. During a side trip, the shared anchor pitch shifts with the new key —
+from C to G (in G minor) or to F (in F minor) — and the source also varies how
+many rhythmic cycles each chord holds.
 
-**`free`** lets the source choose every move. Any of the 24 chords can come up, and
-there is no home. One rule applies: the same move may not come twice in a row,
-because that would only undo the last change and the music would stutter between two
-chords. The program then takes the previous letter of L R P instead.
+**`free`** cuts the tether altogether: the source picks every single P, L, or R
+move, and any of the 24 triads can appear. Just one guardrail keeps the journey
+flowing: the engine won't play the exact same move twice in a row, because
+flipping back across the edge you just crossed only rocks nervously between two
+chords. Whenever a source asks for an immediate repeat, the engine substitutes
+the previous move in the `L R P` cycle instead.
 
-The `glass` source is exempt, because the double L at its turning point is
-deliberate. So `glass` with `free` still plays the original loop.
+(The `glass` source gets a pass on that rule, since the double `L` at its Am
+turning point is the deliberate hinge of the whole palindrome — so `glass` +
+`free` still plays the classic loop.)
 
-▶ [The same source, strict](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=strict&style=glass&beat=wood&lead=piano),
-[varied](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=varied&style=glass&beat=wood&lead=piano) and
+▶ Compare the same `golden` source across
+[strict](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=strict&style=glass&beat=wood&lead=piano),
+[varied](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=varied&style=glass&beat=wood&lead=piano), and
 [free](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=free&style=glass&beat=wood&lead=piano)
 
 ## 5. Voicing: how chords are spread out
 
-A chord name says which notes, not where they are. If every chord started on its
-root, a smooth move like Cm to A♭ would jump by a sixth. So the program looks for the
-arrangement nearest to where the hands already are.
+A chord symbol like `Ab` tells you *which* pitch classes to play, not *which
+octave* to put them in. If a pianist jumped every chord to root position, even a
+gentle move like Cm to A♭ would leap clumsily by a sixth. Good voice leading
+keeps the hands near where they already rest.
 
-For each new chord it takes three neighbouring chord notes whose average is closest
-to a target, then adds the lowest one again an octave up:
+Whenever a chord changes, the composer finds three adjacent chord tones whose
+average pitch sits closest to a moving target, then doubles the lowest of those
+three notes an octave higher to make a four-note grip:
 
-- 60% of the target is the average of the previous chord.
-- 40% is the register that intensity asks for, which rises by up to an octave.
+- **60% of the target** comes from the center of gravity of the chord you just
+  left.
+- **40% of the target** comes from the register requested by current intensity,
+  which climbs by up to an octave as the music swells.
 
-The first keeps the voices smooth. The second lets the music climb as it grows. In
-`strict` no voice ever moves by more than a whole tone. In `free` this holds for
-about 80 to 90% of changes, and the rest reach at most five semitones, when the
-register shifts.
+That 60/40 blend gives you the best of both worlds: voices glide smoothly from
+chord to chord, yet the whole keyboard slowly lifts higher during big climaxes.
+In `strict`, no voice ever moves by more than a whole step. Even in `free`,
+80–90% of transitions stay just as stepwise, and the occasional register shift
+never leaps past five semitones.
 
-Other parts stay in fixed places:
+Around that agile lead part, the rest of the band keeps clear territorial
+lanes:
 
-| Part | Notes | Register |
+| Part | Notes played | Register |
 |---|---|---|
-| Organ pad | Root and fifth; the third joins from load 0.45 | Root between C2 and B2 |
-| Bass | Root and fifth | The same low octave as the pad's root |
-| Piano or organ lead | The four notes above | Around middle C and up |
-| Synth arpeggio | The same four, an octave or two higher | On top |
+| Organ pad | Root and fifth (the third slips in once load reaches 0.45) | Root anchored between C2 and B2 |
+| Bass | Root and fifth | Same deep octave as the pad's root |
+| Piano or organ lead | Four-note close voicing with octave doubling | Middle C upward |
+| Synth arpeggio | Those same four notes, boosted one or two octaves up | Sparkling on top |
 
-Leaving the third out of a quiet pad matters. A third that low sounds muddy, and
-without it the pad is neither major nor minor, so the upper notes decide.
+Leaving the third out of the low organ pad during quiet passages is a small
+orchestration trick with a big payoff: low-register thirds turn muddy fast, and
+an open fifth leaves the pad harmonically neutral so the brighter upper voices
+define major and minor cleanly.
 
 ## 6. Load: one number for intensity
 
-*Load* runs from 0 (calm) to 1 (intense). It never jumps: every quarter note it
-covers 12% of the distance to its target, which takes about four seconds for most of
-the way at 122 bpm.
+Inside the engine, intensity is a single number called *load*, running from `0`
+(hushed and spacious) to `1` (full tilt). Load never snaps abruptly: on every
+quarter note it glides 12% of the remaining distance toward its target — taking
+roughly four seconds at 122 BPM to settle into a new mood.
 
-It affects many things at once, much as a conductor's hands do:
+Think of load like a conductor raising both hands. Rather than simply turning up
+a master volume knob, crossing gradual thresholds invites new players and wider
+rhythms into the room one by one:
 
-| Load | What joins or changes |
+| Load | What wakes up or changes |
 |---|---|
-| Always | Louder notes, stronger accents, higher register |
-| 0.30 | Claps (`moroder`); churning strings (dark organ) |
-| 0.35 | Longer rhythmic cycles; shaker; choir stabs begin (`adams`) |
-| 0.40 | Low brass (dark organ) |
-| 0.45 | The pad's third |
-| 0.50 | Busier synth arpeggio (`moroder`); brass (organ with `moroder`) |
-| 0.55 | Tom |
-| 0.60 | Choir (dark organ); extra hi-hats (`moroder`) |
-| 0.70 | The longest rhythmic cycles |
-| 0.75 | Choir stabs stop again (`adams`) |
+| Continuously | Note velocity, accent bite, and upper register climb together |
+| 0.30 | Backbeat claps (`moroder`); churning strings behind the dark organ |
+| 0.35 | Longer rhythmic cycles unlock; shaker joins; choir stabs begin (`adams`) |
+| 0.40 | Low brass enters behind the dark organ |
+| 0.45 | The low pad adds its chordal third |
+| 0.50 | Wider 12-step synth arpeggio (`moroder`); brass joins organ + `moroder` |
+| 0.55 | Low tom begins punctuating every 12 eighths |
+| 0.60 | Full held choir joins the dark organ; extra offbeat hi-hats (`moroder`) |
+| 0.70 | The longest 27-eighth rhythmic cycles unlock |
+| 0.75 | Short choir stabs step aside (`adams`) to clear space for the soaring texture |
 
-Because the thresholds are spread out, a slow rise is heard as an orchestra
-gathering rather than as a volume knob.
+Because those entries are staggered across the dial, a gradual swell feels
+genuinely orchestral — instruments leaning in as the wave rises, then dropping
+away as things quiet down.
 
-The tempo never changes with load.
+One thing load deliberately *never* touches is tempo: the pulse stays rock
+steady from whisper to roar.
 
-▶ [Drag the Load slider](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=none&lead=organ)
-to hear the instruments gather.
+▶ [Drag the Intensity slider](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=none&lead=organ)
+(turn off **Auto** by dragging) to hear the dark organ ensemble gather layer by
+layer.
 
 ## 7. Rhythm in the glass style
 
 ### Additive cells
 
-Western music usually divides: a bar into beats, a beat into halves. Additive rhythm
-builds up instead, by joining small groups of unequal length. The eighth notes run
-on evenly, and only the accent at the start of each group tells you where it begins.
+Most Western music organizes time by *dividing*: a four-beat bar splits in half,
+then quarters, then eighths. Minimalist additive rhythm builds from the bottom
+up instead, snapping together uneven little bricks of 3, 4, 5, or 6 eighth
+notes. The eighth notes tick along completely evenly; only a crisp accent at the
+front of each brick tells your ear where a new group starts.
 
-| Load | Cells | Total eighths |
+| Load | Cell grouping | Total eighths per cycle |
 |---|---|---|
 | Below 0.35 | 3+3+4 | 10 |
 | 0.35 to 0.70 | 3+3+4+4+5+4 | 23 |
 | From 0.70 | 3+4+5+5+6+4 | 27 |
 
-One pass through the cells is a *rhythmic cycle*. Settings and chords change only
-between cycles, so a phrase is never cut in half.
+Playing through the list of cells once completes one *rhythmic cycle*. Chords
+and live setting changes always wait politely for a cycle boundary, so a phrase
+is never chopped off mid-breath.
 
 ```text
 Eighths   1 2 3 4 5 6 7 8 9 10
 Cells     X . . X . . X . . .      3+3+4
 ```
 
-There is no bar line, and none of these totals can be split into even groups of four.
-You can tap along to the eighths, but a steady foot drifts against the accents.
+Notice those totals — 10, 23, and 27 eighth notes. None of them divides cleanly
+by four! Your hand can tap the quick eighth-note pulse easily, yet if your foot
+tries to keep a steady four-four beat underneath, the accents playfully slip
+ahead and behind it.
 
 ### Arpeggio shapes
 
-Inside each cell the lead plays the chord's four notes, numbered 0 (lowest) to 3, in
-one of four shapes:
+Within each cell, the lead instrument ripples through the four voiced chord
+tones — numbered `0` (lowest) up to `3` (highest) — following one of four
+contours:
 
-| Contour | Order | Feel |
+| Contour | Note order | Musical feel |
 |---|---|---|
-| 0 | 0 2 1 3 2 1 | Rocking; the original |
-| 1 | 0 1 2 3 1 2 | Climbs, then turns back |
-| 2 | 0 1 2 3 2 1 | A plain wave |
-| 3 | 3 1 2 0 1 2 | Starts from the top |
+| 0 | 0 2 1 3 2 1 | Gently rocking back and forth (the classic Glass contour) |
+| 1 | 0 1 2 3 1 2 | Sweeps straight up, then tucks back inside |
+| 2 | 0 1 2 3 2 1 | A clean up-and-down wave |
+| 3 | 3 1 2 0 1 2 | Tumbles downward from the top note |
 
-Every cell starts the shape again. A cell of 3 hears only its first three notes, and
-a cell of 6 hears all of it. So longer cells also reveal more of the chord's range.
+Every new cell restarts the contour from its first digit. That means a tight
+3-note cell only gets to peek at the first three notes of the pattern, whereas a
+spacious 6-note cell plays the entire arc — so higher intensity naturally opens
+up the top of the chord at the exact moment the rhythm expands.
 
 ### Three against two
 
-The bass plays every 6 eighths, alternating root and fifth. The low woodblock plays
-every 4. Neither follows the cells:
+Down below, neither the bass nor the low woodblock pays any mind to those
+uneven cells. Instead, the bass plucks every 6 eighth notes (alternating root
+and fifth) while the low woodblock taps every 4:
 
 ```text
 Eighths   1 2 3 4 5 6 7 8 9 10 11 12
@@ -302,13 +356,16 @@ Bass      R . . . . . 5 . . .  .  .     2 hits
 Wood      X . . . X . . . X .  .  .     3 hits
 ```
 
-Two hits in one part fill the time of three in the other. With the cells on top,
-three separate pulses run over the same eighth notes.
+Every 12 eighths they lock into a classic 3-against-2 cross-rhythm — while a
+23-eighth or 27-eighth melodic cycle floats completely independent on top. Three
+gears, one shared clock.
 
 ## 8. Rhythm in the additive style
 
-Here a single figure grows and shrinks by one note at a time, the process Glass used
-in *Two Pages*:
+Switch **Style** to `additive` and you hear the pure, hypnotic process Philip
+Glass explored in *Two Pages* (1968): a single melodic figure that grows or
+shrinks by one note at a time, repeating each length four times so your ear can
+savor the shift:
 
 ```text
 0 2 1          played four times
@@ -317,332 +374,415 @@ in *Two Pages*:
 0 2 1 2 3 2    four times …
 ```
 
-The length runs from 3 to 8 notes. Load sets the goal, and each cycle moves one note
-towards it. On arrival it doesn't stop. It keeps alternating with a neighbouring
-length, so no two cycles in a row are the same.
+The figure ranges between 3 and 8 notes long. Current load sets a target length,
+and after each cycle of four repetitions the pattern adds or drops a single note
+to step toward that goal. Once it arrives, rather than freezing in place, it
+gently breathes back and forth by a single note with an adjacent length so the
+meter never settles into a static groove.
 
-| Contour | The full figure |
+| Contour | The full 8-note figure |
 |---|---|
 | 0 | 0 2 1 2 3 2 1 2 |
 | 1 | 0 1 2 3 2 1 2 1 |
 | 2 | 0 1 2 1 3 1 2 1 |
 | 3 | 3 2 1 2 0 1 2 1 |
 
-Under it run two loops whose lengths share no common factor:
+Underneath that expanding and contracting melody, two prime-length ostinatos
+spin independently:
 
 ```text
 Bass, 11 eighths        R . . 5 . . R . 5 . .
 Woodblock, 7 eighths    X . X . . X .
 ```
 
-Two such loops line up only after 7 × 11 = 77 eighths, about 19 seconds at 122 bpm.
-The changing figure above them has usually moved on by then, so the three rarely meet
-in the same way.
+Because 7 and 11 share no common factors, the bass and woodblock line up at
+their starting beat only once every `7 × 11 = 77` eighth notes (about 19 seconds
+at 122 BPM) — by which time the figure above them has changed size again. The
+three layers almost never land in the exact same alignment twice.
 
-▶ [Hear it](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=strict&style=additive&beat=wood&lead=piano)
+▶ [Hear the additive style](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=strict&style=additive&beat=wood&lead=piano)
 
 ## 9. The adams style
 
-The `glass` style turns a prism in place. The `adams` style breathes: loops slide
-past each other while a choir slowly opens and closes. It is faster, at 152 bpm, but
-the harmony is slower. In `strict` each chord lasts 25 seconds.
+If `glass` feels like turning a cut-glass prism in your fingers, `adams` feels
+like watching clouds move across a wide valley. The eighth-note pulse runs
+quicker (152 BPM by default), yet the harmonic rhythm slows way down — holding
+each chord for a lush 25 seconds in `strict` while interlocking loops drift past
+one another and a sustained choir swells open and shut.
 
 ### Loops out of phase
 
-| Part | Loop | Content |
+| Part | Loop length | Scale degrees played |
 |---|---|---|
 | Strings | 7 eighths | 1 5 2 5 3 5 2 |
 | Piano or organ | 11 eighths | 1 2 3 1 5 3 2 1 6 1 2 |
 | Choir and brass stabs | 8 eighths | 1 · 1 3 · 5 · · |
 | Bass | 12 eighths | 1 · · · · · 5 · · · · · |
 
-The numbers are scale degrees, with 1 as the root. The whole arrangement repeats after 1,848
-eighths, a little over six minutes, and the chord has changed many times by then.
+Here the numbers stand for scale degrees (`1` is the chord root). Because their
+loop lengths are `7`, `11`, `8`, and `12`, the full pattern wouldn't realign
+until `1,848` eighth notes have passed — well over six minutes, across dozens of
+chord changes.
 
-The loops are not plain triads. Added notes give the open, shimmering sound:
+Notice degrees `2` and `6` tucked into those string and piano patterns! Instead
+of bare three-note triads, `adams` colors every chord with warm added tones that
+give John Adams's music its sunlit, open ring:
 
-| Chord | Notes in the loops | Equivalent |
+| Underlying triad | Notes heard in the loops | Harmonic color |
 |---|---|---|
-| C major | C D E G A | C6/9, the major pentatonic scale |
+| C major | C D E G A | C6/9 (the bright major pentatonic collection) |
 | C minor | C D E♭ G B♭ | Cm9 |
 
-The "6" in the table is the major sixth over a major chord and the minor seventh
-over a minor one. Neither makes a semitone clash with the root.
+(Over a minor triad, degree `6` automatically becomes the mellow minor seventh
+B♭ rather than A, avoiding harsh half-step rubs against the triad.)
 
 ### Entries
 
-The parts fade in one at a time: strings at once, then piano after 6 seconds, bass
-after 13, and choir and brass after 19. The last is at full strength at 25 seconds.
+True to pieces like *Harmonium* and *Shaker Loops*, the ensemble doesn't start
+all at once. Strings open alone; the piano slips in around 6 seconds, the deep
+bass at 13 seconds, and the choir and brass at 19 seconds, reaching full bloom
+right around the 25-second mark.
 
 ### The bloom
 
-The held choir follows its own slow wave, *bloom*, from 0 to 1. Each threshold adds
-a voice:
+Independent of load and chord changes, the sustained choir rides its own slow
+ocean swell called *bloom* (`0` to `1`). As bloom rises, voices fan outward one
+by one from a unison pitch to a towering six-voice chord:
 
-| Bloom | Voice added | Sound |
+| Bloom | Voice added | How it opens up |
 |---|---|---|
-| 0 | Root | One note |
-| 0.20 | Fifth | Open and hollow |
-| 0.40 | Third | Major or minor at last |
-| 0.60 | Low root | Depth |
-| 0.78 | Root an octave up | Brightness |
-| 0.90 | Fifth above that | The full width |
+| 0 | Root | A single focused unison thread |
+| 0.20 | Fifth | Open, spacious, still mode-neutral |
+| 0.40 | Third | Warmth arrives — major or minor reveals itself |
+| 0.60 | Low root | Deep foundation an octave down |
+| 0.78 | High root | Bright shimmer an octave up |
+| 0.90 | High fifth | Full cathedral width |
 
-Bloom is the sum of two waves, 42 and 59 seconds long. Their ratio is √2, which is
-not a fraction, so the combined wave never repeats. It also ignores the chords. A
-change may come at the crest, in a trough or halfway up, and it feels carried along
-instead of switched.
+Under the hood, bloom adds together two slow sine waves lasting 42 and 59
+seconds. Their periods stand in the irrational ratio `√2`, so the combined breath
+never repeats identically — and because bloom ignores chord boundaries, a
+harmonic shift might catch the choir at a hushed unison, mid-swell, or wide open
+at the crest.
 
-With `pulse`, the piano opens the same way, from one repeated note to four.
+If you switch **Lead** to `pulse`, the pulsing piano fans open from one repeated
+note to four along that very same bloom curve.
 
 ### The late bass
 
-When the chord changes, the bass waits one quarter note before it follows. For that
-moment the old root sounds under the new chord:
+Here is a subtle detail your ears feel right away even before you consciously
+spot it: whenever a chord changes in `adams`, the bass waits one full quarter
+note before stepping to the new root. For that single suspended beat, the *old*
+bass note underpins the *new* upper harmony:
 
-| Move | What you hear for one beat |
+| Chord move | What that one-beat overlap creates |
 |---|---|
-| P, either way | Nothing unusual; the root is the same |
-| L from minor, R from major | The new chord in inversion, such as A♭ over C |
-| L from major | A major seventh: Em over C is Cmaj7 |
-| R from minor | A minor seventh: E♭ over C is Cm7 |
+| P (either direction) | Smooth continuity — the root hasn't changed anyway |
+| L from minor, or R from major | A warm inverted triad (for instance, A♭ sounding briefly over C) |
+| L from major | A glowing major-seventh chord (Em over C = Cmaj7) |
+| R from minor | A velvety minor-seventh chord (E♭ over C = Cm7) |
 
-It blurs the seam between chords, as a piano's pedal does.
+Like a pianist holding the damper pedal a fraction of a second across a bar
+line, that late bass softens every harmonic seam.
 
 ### The ceiling
 
-Loud notes are softened and quiet ones raised, so that no accent jumps out. Accents
-remain audible, but the texture stays even.
+Finally, `adams` gently compresses velocity dynamics — taming sharp peaks and
+lifting soft inner notes — so individual accents blend into one shimmering
+tapestry rather than poking out.
 
-▶ [Hear it](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=varied&style=adams&beat=none&lead=piano)
+▶ [Hear the adams style](https://john-schreiber.github.io/infinite-glass/#source=golden&freedom=varied&style=adams&beat=none&lead=piano)
 
 ## 10. Beats
 
 ### wood
 
-The woodblocks and claves don't keep time for the piano. They show its structure:
+In the default `wood` percussion kit, claves and woodblocks aren't there to lay
+down a rock backbeat — they act like architectural lighting, illuminating the
+shape of the melodic cells:
 
-- **Claves** mark the start of each rhythmic cycle.
-- **The high woodblock** marks the other cells (not in `additive`).
-- **The low woodblock** runs a steady four against everything, or a loop of seven in
-  `additive`.
-- **The tom** adds weight every 12 eighths from load 0.55.
-- **The shaker** fills the offbeats from load 0.35.
+- **Claves** click brightly on the very first beat of every rhythmic cycle.
+- **The high woodblock** marks the start of each remaining cell inside the cycle
+  (except in `additive`, where the growing figure speaks for itself).
+- **The low woodblock** keeps a steady cross-pulse of 4 eighths (or the 7-eighth
+  ostinato in `additive`).
+- **The low tom** brings warm weight every 12 eighths once load reaches `0.55`.
+- **The shaker** whispers across the offbeats from load `0.35` upward.
 
-The woodblocks are tuned: the low one plays the chord's root and the high one its
-fifth.
+Listen closely to the woodblocks when a chord shifts and you'll hear they are
+pitched: the low block is tuned to the current chord's root, and the high block
+to its fifth!
 
-In `adams` the cells are 3+3+2, four times over. This is the *tresillo*, a rhythm
-found in much Cuban and African-derived music. Here it supplies syncopation that the
-loops lack.
+In `adams`, where the melodic parts spin in long loops rather than short cells,
+`wood` groups its accents into `3+3+2` four times per cycle — the classic
+*tresillo* pulse woven throughout Afro-Cuban and Latin American music, giving
+the floating loops an infectious forward lilt.
 
 ### moroder
 
-This borrows from disco. The kick lands on every quarter note, the hi-hat between
-kicks, and the clap on beats 2 and 4. The synth bass replaces the normal bass:
+Flip **Beat** to `moroder` and 1970s Munich disco walks right into the concert
+hall. A four-on-the-floor kick anchors every quarter note, crisp hi-hats ride
+the offbeats, claps snap on beats 2 and 4 (from load `0.30`), and a percolating
+sixteenth-note synth bass takes over the low end:
 
 ```text
 Sixteenths   1 2 3 4 5 6 7 8
 Bass         R R 8 R 5 R 8 5      (8 is the root an octave up)
 ```
 
-The kick gives a regular bar of four, while the piano's cells of 3, 4, 5 and 6 carry
-on as before. Minimalism and disco fit together because both rest on an unbroken
-pulse and slow change.
+What makes this combination magic is the rhythmic friction: the kick and claps
+lock down an unmistakable 4/4 dance floor, while the piano or organ on top keeps
+spinning uneven minimalist cells of 3, 4, 5, and 6! Minimalism and Giorgio
+Moroder's electronic disco turn out to be long-lost cousins — both built on
+hypnotic pulse, motorik repetition, and slow timbral evolution.
 
-The synth arpeggio climbs and falls through an octave in a loop of six sixteenths,
-against the sixteen of the bar. It returns to the same place every three bars, though
-its accents stay with the beat. From load 0.5 a busier, wider loop of twelve takes over.
+High above, a bright synth arpeggio cycles through a 6-sixteenth pattern against
+the 16 sixteenths of the bar, realigning only once every three bars while
+keeping its accents tucked neatly onto the beat (and expanding into a wider
+12-sixteenth cascade once load hits `0.50`).
 
-▶ [Hear it](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=moroder&lead=organ)
+▶ [Hear Glass meet Moroder](https://john-schreiber.github.io/infinite-glass/#source=glass&freedom=strict&style=glass&beat=moroder&lead=organ)
 
 ### none
 
-No percussion. The cells are then marked by the lead's accents alone, which makes
-them harder to count and the music calmer.
+Strips away all percussion. With no claves or woodblocks pointing to cell
+starts, only the lead player's phrasing outlines the meter — making the uneven
+groupings deliciously ambiguous and turning the whole room calmer.
 
 ## 11. Leads and the ensemble
 
-**`piano`** plays the arpeggio.
+**`piano`** carries the classic rippling arpeggio patterns.
 
-**`pulse`** repeats the chord in even eighths instead. With the arpeggio gone,
-the lead has only harmony and accents left. Extra notes are played more softly, so that
-a full chord isn't louder than one note.
+**`pulse`** trades broken arpeggios for steady eighth-note block chords. Without
+up-and-down contour motion, harmony and accent carry the entire story. As extra
+chord voices stack up, the engine automatically trims per-note velocity so a
+thick four-note chord balances naturally against a single pulsing pitch.
 
-**`organ`** plays the arpeggio on an organ. Unless the beat is `moroder`, an ensemble
-gathers behind it:
+**`organ`** hands the fast figures to a dark, reedy organ — and, unless you're
+on the `moroder` dance beat, gradually summons a *Koyaanisqatsi*-style ensemble
+behind it as load climbs:
 
-| From load | Part | Role |
+| Load threshold | Joining part | What it plays |
 |---|---|---|
-| 0.30 | Strings | Rock through the chord: 0 2 1 2 |
-| 0.40 | Brass | Hold the chord an octave lower, for weight |
-| 0.60 | Choir | Hold all four notes |
+| 0.30 | Strings | Churning `0 2 1 2` eighth-note rocking |
+| 0.40 | Brass | Deep sustained chord an octave down for gravitas |
+| 0.60 | Choir | Full four-voice sustained harmony |
 
-On a real organ, pressing a key harder doesn't make it louder. An organist builds a
-crescendo by adding stops, and this does the same by adding instruments. In
-`adams`, the ensemble is replaced by that style's own choir and strings.
-
-With `moroder` only the brass joins, from load 0.5 and at normal pitch. The low notes
-belong to the synth bass and kick.
+There is real pipe-organ logic behind this: pressing an organ key harder doesn't
+make the pipes louder, so organists build crescendos by pulling out stops and
+coupling manuals. Here, rising load pulls out whole orchestral sections! (In
+`adams`, that style's own phasing strings and blooming choir take the stage
+instead. And when paired with `moroder`, only mid-register brass joins from load
+`0.50`, leaving the sub-bass floor clear for the kick and sixteenth-note synth
+bass.)
 
 ## 12. Tuning
 
-A piano divides the octave into twelve equal steps. This lets it play in every key,
-but only octaves are exact. Singers tend towards simple frequency ratios, which sound
-still, without beating:
+A modern piano splits every octave into twelve identical half steps (*equal
+temperament*). That clever compromise lets you play in any key without
+retuning, though every interval inside the octave ends up slightly shaved or
+stretched. Unaccompanied choirs and string quartets naturally gravitate toward
+simple whole-number frequency ratios (*just intonation*), where overtones lock
+together without acoustic beating and chords suddenly ring like crystal:
 
-| Interval | Pure ratio | Equal steps | Pure | Difference |
+| Interval | Pure whole-number ratio | Equal temperament | Pure pitch | Adjustment |
 |---|---|---|---|---|
-| Minor third | 6:5 | 300 cents | 315.6 | +15.6 |
-| Major third | 5:4 | 400 cents | 386.3 | −13.7 |
-| Fifth | 3:2 | 700 cents | 702.0 | +2.0 |
+| Minor third | 6:5 | 300 cents | 315.6 cents | +15.6 cents |
+| Major third | 5:4 | 400 cents | 386.3 cents | −13.7 cents |
+| Perfect fifth | 3:2 | 700 cents | 702.0 cents | +2.0 cents |
 
-A cent is a hundredth of a semitone.
+*(One cent is 1/100th of a semitone — tiny on paper, unmistakable once a chord
+settles.)*
 
-In `adams`, held choir notes start at the piano's pitch and glide towards the pure
-interval, covering most of the distance in a quarter of a second and nearly all of it
-within a second. How far they go depends on bloom: the wider the choir, the purer its
-chords, and only at the crest are they fully pure. The roots never shift.
+In `adams`, every held choir note enters right at standard piano pitch so the
+attack never clashes, then smoothly bends toward its pure ratio — covering most
+of the glide within a quarter second and settling completely inside a second.
+Even better, the depth of that tuning adjustment scales with *bloom*: narrow
+two-note openings stay close to equal temperament, while wide-open six-voice
+crests lock into full acoustic purity. Chord roots stay planted right where they
+are.
 
-Strings and piano stay in equal steps. The slight disagreement between them and the
-choir gives a live shimmer, as when real singers join a piano.
+Meanwhile, the active piano and string loops remain in standard equal
+temperament. That gentle, living rub between fixed keyboard tuning and
+pure-tuned voices produces a warm chorus shimmer — just like real singers
+leaning into a chord alongside an acoustic grand.
 
-Pure intervals are measured from each chord's own root. A note that two chords share
-may therefore need a small correction when the chord changes: over Cm, E♭ is a pure
-minor third, and over A♭ it is a pure fifth. It glides from one to the other without
-being struck again.
+Because pure ratios are measured from the *current* chord's root, a held common
+tone quietly readjusts when the harmony pivots underneath it: when Cm flips via
+**L** to A♭, the sustained E♭ seamlessly glides from a pure minor third above C
+(`+15.6` cents) to a pure fifth above A♭ (`+2.0` cents) without ever being
+re-struck.
 
-Surge and the browser version always do this. Over MIDI it is optional, because the
-synth has to bend each note separately.
+The browser synth performs this vocal glide automatically in `adams` (and each
+melodic strip in the mixer also has a **`J`** button to turn on pure-interval
+tuning per instrument). Over Web MIDI, turn on **Tune the choir** to spread held
+choir notes across channels 11–16 so each voice can pitch-bend independently.
 
 ## 13. Sources: where the numbers come from
 
-Whenever a chord ends, the source answers four questions:
+At every chord boundary, the active source steps forward and answers up to four
+musical questions:
 
-| Question | Used by |
+| Musical question | Which modes ask it |
 |---|---|
-| How intense next? | Every freedom |
-| Which arpeggio shape? | Every freedom, except that `adams` and `pulse` have none |
-| How many cycles per chord? | `varied` and `free` |
-| Which move: P, L or R? | `free`; `varied` uses it to choose trips |
+| How intense (*load*) should the next span be? | Every freedom mode |
+| Which arpeggio contour (`0`–`3`) comes next? | Every freedom mode (ignored by `adams` and `pulse`) |
+| How many rhythmic cycles should this chord hold? | `varied` and `free` |
+| Which Tonnetz move — **P**, **L**, or **R** — comes next? | `free` directly; `varied` uses it to decide when to take a key excursion |
 
-| Source | Intensity | Repeats? |
+| Source | Intensity character | Does it ever repeat? |
 |---|---|---|
-| `glass` | One arch per eight chords | Yes |
-| `thue-morse` | Steps between eight levels | Never |
-| `golden` | A smooth wave of 77 beats | Never |
-| `lorenz` | Orbits of about 60 beats, then sudden swings | Not in practice |
-| `ecc` | Restless jumps | Never |
-| `zeta` | Uneven, but never crowded | Never |
-| `computer` | Your CPU use | Live |
+| `glass` | A single poised arch across every eight chords | Yes |
+| `thue-morse` | Terraced steps across eight levels | Never |
+| `golden` | A smooth, unhurried 77-beat wave | Never |
+| `lorenz` | 60-beat spiral orbits interrupted by sudden flips | Not in practice |
+| `ecc` | Restless, wide-ranging leaps | Never |
+| `zeta` | Organic ebbs and peaks — uneven, never bunched up | Never |
 
-"Never" is about the source's numbers. With `strict`, the chords still loop, and the
-intensity and shapes above them don't.
+*(Note that "Never" describes the mathematical generator itself: pair a
+never-repeating source with `strict`, and your eight chords will still cycle
+faithfully home while the dynamics and arpeggio patterns above them never play
+the same way twice.)*
 
-### Why not random numbers?
+### Why math instead of plain random numbers?
 
-Random choices have no shape. They cluster, they forget, and after a while they all
-sound alike. These sequences lie between a loop and chance: each has a structure you
-can half hear, yet it can't be predicted by ear.
+Coin flips make surprisingly dull music. Pure randomness has no memory — it
+clumps awkwardly, wanders aimlessly, and paradoxically starts sounding the same
+gray average after five minutes. Deterministic mathematical sequences live in a
+sweet spot halfway between a rigid loop and a roll of the dice: each has an
+inner grain and personality your ear can half-sense, yet none ever collapses
+into a predictable rut.
 
 ### thue-morse: patterns inside patterns
 
-Count in binary and note whether each number has an even or odd number of ones:
+Count upward in binary (`0, 1, 10, 11, 100…`) and jot down `0` if a number has
+an even number of `1` bits, or `1` if it has an odd number:
 
 ```text
 0 1 1 0 1 0 0 1 1 0 0 1 0 1 1 0 …
 ```
 
-This is the Thue–Morse sequence. The first 2, 4, 8, 16 … numbers are always followed
-by the same numbers inverted, and no block ever occurs three times in a row. So there
-is always some repetition, but never a rut.
+Meet the **Thue–Morse sequence**. Look at its self-similar magic: the first 2
+digits are followed by their inverse (`01` → `10`); the first 4 by *their*
+inverse (`0110` → `1001`); the first 8 by theirs, forever. Better yet, it is
+mathematically *cube-free* — no block of digits, of any size, ever repeats three
+times in a row. You constantly hear familiar echoes, yet it refuses to get
+stuck.
 
-Three copies of it, running at different speeds, are added up to give the intensity.
-The moves come from the same idea in base 3: add a number's ternary digits and take
-the remainder after dividing by 3.
+To sculpt smooth eight-level intensity terraces, the engine layers three
+Thue–Morse streams ticking at different speeds. Chord moves use the natural
+base-3 cousin of the same rule: sum a number's ternary digits modulo 3.
 
 ### golden: as even as possible
 
-Go round a circle in steps of 0.618… of a turn, the golden ratio. You never land on
-the same point twice, and the points always stay well spread. Sunflowers place their
-seeds this way. Split the circle into thirds for L, R and P, and the three moves turn
-up almost equally often, in an order that never repeats.
+Walk around a circle taking steps of `0.6180339…` of a full turn — the
+reciprocal of the golden ratio. You will never step on an earlier footprint,
+and every new point lands cleanly inside one of the widest remaining gaps
+(sunflowers pack seeds into their spiral heads using this exact angle!). Slice
+that circle into three equal pie wedges for **L**, **R**, and **P**, and all
+three moves appear in near-perfect balance without ever looping.
 
-Intensity is a smooth wave that takes about 77 beats, or 38 seconds at 122 bpm. Its
-length comes from √2 and bears no simple relation to the chords. `golden` is the most
-even-tempered of the sources.
+Meanwhile, load rides a gentle sine wave whose ~77-beat period (about 38 seconds
+at 122 BPM) is scaled by `√2` so its crests drift freely across the chord
+changes. When you want poised, unhurried company in the background, `golden` is
+hard to beat.
 
 ### lorenz: weather
 
-Edward Lorenz's three equations are a much simplified model of rising warm air. The
-state circles one centre for a while, then flips to the other without warning:
+In 1963, meteorologist Edward Lorenz boiled atmospheric convection down to three
+coupled differential equations — discovering the famous butterfly-shaped strange
+attractor. A point spirals calmly around one wing of the butterfly for a while,
+then unpredictably slingshots across to orbit the other wing:
 
-- The height gives the intensity, so it rises and falls about once every 60 beats.
-- The side gives the move: L on one, R on the other, and P when crossing between.
+- **Vertical height (`z`)** drives musical intensity, swelling and subsiding
+  roughly once every 60 beats.
+- **Which wing you're orbiting** picks the harmonic move: **L** on one lobe,
+  **R** on the other, and **P** right at the moment the trajectory slices
+  through the center between them.
 
-The moves are therefore linked to the motion. While the state stays on one side, the
-source keeps asking for the same move, and the rule against repeats alternates it
-with one neighbour.
+Because harmony and motion come from the same 3D trajectory, you can *hear* the
+butterfly! While it circles a single wing, it keeps asking for the same move —
+which pairs with the no-immediate-repeat guardrail to rock gracefully through a
+local neighborhood until a sudden crossover **P** flings the piece into fresh
+harmonic territory.
 
 ### ecc: a walk on an elliptic curve
 
-Points on the curve y² + y = x³ − 7x + 6 can be added to one another, and the result
-is again a point on the curve. This one has three independent starting points: no
-combination of them, other than none at all, leads back to zero.
+Points on an elliptic curve have a remarkable geometric superpower: draw a line
+through two points on the curve, see where it intersects a third time, reflect
+it, and you've defined an exact way to *add* points together to get another
+point on the curve.
 
-The program adds the first every 3 beats, the second every 4 and the third every 5.
-That is a 3:4:5 polyrhythm, and since all the counts only grow, the walk can never
-return to a point. The point's position around the curve gives the move and the
-arpeggio shape, and its x coordinate gives the intensity.
+Infinite Glass walks along `y² + y = x³ − 7x + 6`, a famous curve of **rank 3**
+— meaning it possesses three completely independent starting points whose
+combinations never cancel out back to zero. The engine adds the first generator
+every 3 beats, the second every 4 beats, and the third every 5 beats: a nested
+`3:4:5` polyrhythm in pure algebra! Because those step counts only climb, the
+harmonic walk is provably infinite and repetition-free. Position around the
+loop picks the chord move and contour, while the `x`-coordinate drives
+intensity.
 
-Written as fractions, the points would soon need thousands of digits. But each also
-corresponds to an angle, and adding points is the same as adding angles. So the
-program stores only an angle, and which of the curve's two separate pieces the point
-is on.
+If you computed those rational `(x, y)` coordinates as exact fractions, their
+numerators and denominators would explode to thousands of digits before your
+coffee cooled. Luckily, points on the curve map cleanly onto circular angles
+(*elliptic logarithms*), turning messy rational point addition into crisp angle
+addition — so the program tracks only an angle plus a one-bit flag for which of
+the curve's two disconnected real branches the point sits on.
 
 ### zeta: the rhythm of the primes
 
-The Riemann[^riemann] zeta function reaches zero at infinitely many points on one
-vertical line. The Riemann hypothesis says that all its non-trivial zeros lie there. It
-was open from 1859 until a computer-checked proof was announced in November 2026. The
-heights of the first few are:
+Bernhard Riemann's[^riemann] zeta function drops to zero infinitely many times
+along a single vertical critical line in the complex plane. The famed Riemann
+hypothesis — open from 1859 until a computer-checked proof was announced in
+November 2026 — states that every non-trivial zero lives right on that line.
+Climb upward from the real axis and the first few zeros appear at heights:
 
 ```text
 14.13   21.02   25.01   30.42   32.94   37.59   40.92 …
 ```
 
-They look irregular, but they keep their distance. Two zeros are rarely very close or
-very far apart, and the gaps follow the same statistics as the energy levels of heavy
-atoms. This makes them a natural middle ground between a steady beat and pure chance.
+Glance at those spacings and you'll notice something uncanny: they aren't
+metronomically even, yet they actively *repel* each other — two zeros almost
+never crowd right on top of one another or leave a yawning desert in between. In
+fact, their gaps obey the exact same random-matrix statistics physicists measure
+in the quantum energy levels of heavy atomic nuclei! Musically, that level
+repulsion feels wonderfully organic: lively variety without awkward stumbles.
 
-Each chord is one zero, and the walk climbs the line:
+As the piece plays, it walks straight up the critical line, dedicating one chord
+to each successive zero:
 
-- **The gap** since the last zero sets the chord's length: narrow, medium or wide gives
-  2, 3 or 4 cycles.
-- **The peak** the function reached in between sets the intensity. Wide gaps leave room
-  for high peaks, so long chords tend to be the intense ones.
-- **The primes 2 and 3** set the move and the arpeggio shape. The zeros encode how the
-  primes are spread. If each prime is a wave along the line, the program looks at where
-  the zero falls on the waves of 2 and 3.
+- **The spacing** since the previous zero chooses how long the chord lingers:
+  tight, medium, or wide gaps hold for 2, 3, or 4 cycles.
+- **The peak height** `|ζ|` reaches in the arch between two zeros sets the
+  chord's intensity. Wider gaps naturally give the function room to swell
+  higher, so spacious chords tend to bloom into the boldest climaxes.
+- **The prime waves of 2 and 3** pick the harmonic move and arpeggio shape.
+  Remember why mathematicians care about zeta zeros in the first place: together
+  they act like harmonics encoding where the prime numbers live. Treating `2`
+  and `3` as waves oscillating up the critical line, the engine checks the phase
+  of both waves at each zero's exact height.
 
-That last link is audible in principle. Zeros avoid the crests of the primes' waves, so
-the moves aren't quite equally common. Over the first 20,000 zeros, R comes up 36% of
-the time, and L and P 32% each.
+Here's a neat mathematical Easter egg you can actually hear over a long listen:
+because zeta zeros subtly shy away from the crests of individual prime waves,
+the three chord moves don't turn up in a flat 33/33/33 split! Across the first
+20,000 zeros, warm **R** moves appear **36%** of the time, while **L** and **P**
+each take **32%**.
 
-The zeros are calculated as the music goes, not read from a table. Another seed starts
-higher up the line.
+None of these zeros are pre-baked in a lookup table — the engine hunts them down
+on the fly as you listen, and picking a higher seed drops the needle further up
+the critical line.
 
-### glass and computer
+### glass
 
-`glass` follows the original progression with one arch of intensity. `computer` does
-the same but takes the intensity from your processor, so you can hear your machine
-work. The browser version leaves it out.
+`glass` plays the home eight-chord palindrome with a single intensity arch —
+swelling in the middle and settling back home.
 
 ### How they compare
 
-From a run of 600 chords each with `free`, in the `glass` style at 122 bpm:
+To give you a feel for how differently the five non-repeating sources behave in
+the wild, here are measurements across 600 chords each in `free` mode (`glass`
+style at 122 BPM):
 
-| Source | Typical range of load | Average chord | All 24 chords heard after |
+| Source | Typical load range (middle 90%) | Average chord length | Chords until all 24 triads have appeared |
 |---|---|---|---|
 | `golden` | 0.15 to 0.85 | 12.6 s | 78 changes |
 | `lorenz` | 0.21 to 0.69 | 13.7 s | 58 |
@@ -650,102 +790,121 @@ From a run of 600 chords each with `free`, in the `glass` style at 122 bpm:
 | `zeta` | 0.19 to 0.75 | 14.9 s | 37 |
 | `thue-morse` | 0.07 to 0.95 | 15.2 s | 45 |
 
-The range leaves out the lowest and highest 5%. Another seed gives other numbers.
+*(Changing **Piece** shifts the exact numbers, though each source keeps its
+characteristic personality — notice how quickly `zeta`'s level-repelling walk
+visits all 24 triads on the map!)*
 
 ## 14. The presets explained
 
-These are named after pieces whose techniques they borrow. They don't quote them.
+Every built-in preset tips its hat to a landmark piece whose structural *idea*
+it borrows — never quoting a single bar of someone else's melody, just setting
+similar musical gears in motion:
 
-| Preset | Settings | What to listen for |
+| Preset | Under-the-hood settings | What to listen for |
 |---|---|---|
-| **Pruit Igoe** | `glass`, `strict`, organ, no beat | The dark ensemble gathers once per loop, around Am |
-| **Harmonium** | `adams`, `golden`, `varied`, pulse | One repeated note opens into a chord, with the choir behind it |
-| **Shaker Loops** | `adams`, `thue-morse`, `varied`, piano | Loops of 7 and 11 sliding past each other |
-| **Two Pages** | `additive`, `lorenz`, `strict`, organ | Notes added and taken away, over a fixed progression |
-| **Another Look** | `additive`, `golden`, `varied`, organ | The same process, now tied to swells: the choir enters about every 34 seconds, as the figure grows |
-| **Elliptic** | `glass`, `ecc`, `free`, piano | No home chord at all |
-| **Glass meets Moroder** | `glass`, `strict`, organ, disco beat | Cells of 3 to 6 against a steady four |
-| **Adams at the disco** | `adams`, `golden`, `varied`, pulse, disco beat | The slow choir over a fast beat |
+| **Pruit Igoe** | `glass`, `strict`, organ, no beat | Brooding dark organ; strings, low brass, and choir pile up once per arch around Am |
+| **Harmonium** | `adams`, `golden`, `varied`, pulse | A single pulsing piano note slowly fans open into a wide chord with the choir glowing behind it |
+| **Shaker Loops** | `adams`, `thue-morse`, `varied`, piano | Agile 7-step strings and 11-step piano rippling out of phase across slow harmonic shifts |
+| **Two Pages** | `additive`, `lorenz`, `strict`, organ | A single organ figure gaining and shedding notes one by one over the fixed home loop |
+| **Another Look** | `additive`, `golden`, `varied`, organ | That same additive growth tied to golden-ratio swells — the choir rises in roughly every 34 seconds as the figure stretches out |
+| **Elliptic** | `glass`, `ecc`, `free`, piano | Bright piano cells roaming freely across all 24 triads with no home key |
+| **Glass meets Moroder** | `glass`, `strict`, organ, disco beat | Asymmetric 3-to-6-note minimalist cells surfing over a rock-solid 4/4 disco floor |
+| **Adams at the disco** | `adams`, `golden`, `varied`, pulse, disco beat | Cathedral-wide slow choir swells cruising over a sixteen-note synth bassline |
 
-*Two Pages* and *Another Look* make a good pair. In Glass's early pieces, rhythm
-changes and harmony mostly stands still. *Another Look at Harmony* brought chord changes back and
-joined them to the additive process.
+Try listening to **Two Pages** and **Another Look** back-to-back: they trace
+Philip Glass's own evolution across the late 1960s and mid-1970s, moving from
+stark rhythmic process over nearly frozen pitch into lush, full-blooded
+harmonic motion married directly to additive rhythm.
 
 ## 15. synth.py: music that can't go wrong
 
-The children's instrument solves a different problem: whatever is pressed, it should
-sound good. It doesn't use the chords above.
+The companion children's instrument (`synth.py`) tackles a completely different
+design puzzle: if a two-year-old mashes five fingers onto the screen or keyboard
+at once, how do you make sure it *always* sounds joyful rather than jarring?
+Instead of neo-Riemannian triads, it relies on four interlocking acoustic tricks:
 
-**The scale** is C major pentatonic: C D E G A. It has no semitones, so nothing can
-clash harshly.
-
-**The tuning** is pure, not equal: D is 9/8 of C, E is 5/4, G is 3/2 and A is 5/3.
-That leaves one trap. D to A should be a fifth, 3:2, but in this tuning it is 40:27,
-which sounds sour.
-
-**The rule** is that two notes may sound together only if both sides of their frequency
-ratio are 1, 3 or 5, leaving out factors of 2. So 8:5 passes and 9:8 doesn't. This
-allows octaves, fifths, fourths, thirds and sixths. It forbids seconds, sevenths and
-that sour fifth. If a second finger would break the rule, it gets the nearest note
-that doesn't.
-
-**The bass** moves between C, A and G and chooses whichever suits the notes being
-held, so the child leads and the harmony follows.
+- **A pentatonic playground**: every note comes from C major pentatonic
+  (`C D E G A`). With both half steps (`F` and `B`) removed, harsh minor-second
+  and tritone collisions simply don't exist on the board.
+- **Pure harmonic tuning**: pitches are tuned to clean whole-number ratios above
+  C (`D = 9/8`, `E = 5/4`, `G = 3/2`, `A = 5/3`), giving chords a bell-like
+  sweetness — with *one* classic catch: the interval from pure `D` (`9/8`) up to
+  pure `A` (`5/3`) works out to `40:27` instead of a true `3:2` fifth, a
+  notoriously sour "wolf" fifth!
+- **The 5-limit consonance referee**: two simultaneous notes are allowed to ring
+  together *only* if, after dividing out powers of `2` (octaves), both sides of
+  their frequency ratio come strictly from `{1, 3, 5}`. A warm minor sixth
+  (`8:5` → `1:5`) passes with flying colors; a whole-step rub (`9:8` → `9:1`) or
+  that `40:27` (`5:27`) wolf fifth gets gently vetoed! Whenever a newly pressed
+  finger would break the rule against a note already ringing, the synth quietly
+  slips that new finger onto the nearest neighbor pitch that harmonizes cleanly.
+- **A bass player who listens**: the automatic backing bass moves among `C`, `A`,
+  and `G`, picking whichever root best supports the notes currently held up top
+  — so the child genuinely leads the band and the harmony follows along.
 
 ## 16. Where the ideas come from
 
-**The moves** go back to Hugo Riemann in the 19th century. David Lewin recast them as
-transformations in the 1980s, and Brian Hyer, Richard Cohn and others developed them
-into *neo-Riemannian theory*. The note map is older: Leonhard Euler published one in
-1739.
+**The chord moves** trace back to German theorist Hugo Riemann in the late 19th
+century. In the 1980s, David Lewin reimagined them as active musical
+transformations rather than static chord labels, sparking the modern field of
+*neo-Riemannian theory* shaped by Brian Hyer, Richard Cohn, and others. And the
+triangular *Tonnetz* grid is older still: Leonhard Euler drew the first version
+of it way back in 1739!
 
-**The music:**
+**The musical touchstones:**
 
-| Piece | Year | What is borrowed |
+| Piece | Year | What Infinite Glass borrows |
 |---|---|---|
-| Philip Glass, *Two Pages* | 1968 | Adding and removing one note at a time |
-| Glass, *Music in Twelve Parts* | 1971–74 | Layers with different cycles |
-| Glass, *Another Look at Harmony* | from 1975 | Chord changes joined to additive rhythm |
-| Glass, *Koyaanisqatsi* ("Pruit Igoe") | 1982 | Dark organ, low brass and choir that pile up |
-| John Adams, *Shaker Loops* | 1978 | Loops of different lengths in the strings |
-| Adams, *Harmonium* | 1980–81 | A choir that opens from one repeated note |
-| Adams, *Nixon in China* | 1987 | The chorus as a rhythm section |
-| Donna Summer and Giorgio Moroder, "I Feel Love" | 1977 | Sixteenth-note synth bass over a steady kick |
+| Philip Glass, *Two Pages* | 1968 | Growing and shrinking a figure by one note at a time |
+| Glass, *Music in Twelve Parts* | 1971–74 | Stacking independent rhythmic cycles of unequal length |
+| Glass, *Another Look at Harmony* | from 1975 | Linking root-movement harmony directly to additive rhythm |
+| Glass, *Koyaanisqatsi* ("Pruit Igoe") | 1982 | Dark churning organ joined tier by tier by low brass, strings, and choir |
+| John Adams, *Shaker Loops* | 1978 | Out-of-phase string loops shimmering across slow harmonic changes |
+| Adams, *Harmonium* | 1980–81 | A choir swelling outward into wide harmony from a single repeated pitch |
+| Adams, *Nixon in China* | 1987 | Treating crisp choral stabs as part of the rhythm section |
+| Donna Summer & Giorgio Moroder, "I Feel Love" | 1977 | Hypnotic sixteenth-note synth bass locked to a steady four-on-the-floor kick |
 
-**To read further:**
+**If you'd like to read further:**
 
-- Wikipedia, [Neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory), a good place to start.
-- Richard Cohn, *Audacious Euphony* (2012), on chords that move by small steps.
-- David Lewin, *Generalized Musical Intervals and Transformations* (1987); demanding.
-- Robert Fink, *Repeating Ourselves* (2005), on minimalism and disco.
-- Keith Potter, *Four Musical Minimalists* (2000), on Glass's early methods.
+- Wikipedia's [Neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory)
+  article is a clear, friendly doorway into **P**, **L**, **R**, and the Tonnetz.
+- Richard Cohn, *Audacious Euphony* (2012) — a wonderful deep dive into how
+  triads glide smoothly by half and whole steps without needing classical keys.
+- David Lewin, *Generalized Musical Intervals and Transformations* (1987) — the
+  foundational math-meets-music text (rewarding, though fairly demanding).
+- Robert Fink, *Repeating Ourselves* (2005) — makes a fascinating case for the
+  shared DNA of 1970s concert minimalism and electronic disco.
+- Keith Potter, *Four Musical Minimalists* (2000) — an absorbing, detailed chronicle
+  of Glass's early additive workshops and scores.
 
-**In the code**, [composer.py](../glass/composer.py) holds sections 2 to 11 and
-[sources.py](../glass/sources.py) section 13.
+**Where to look in the code:** the musical rules and mathematical sources all
+live in [web/composer.js](../web/composer.js), with the Tone.js synth in
+[web/audio.js](../web/audio.js) and MIDI translation in
+[web/midi.js](../web/midi.js).
 
 ## Glossary
 
-| Term | Meaning |
+| Term | Plain-English meaning |
 |---|---|
-| Additive rhythm | Rhythm built by joining groups of unequal length |
-| Arpeggio | A chord played one note at a time |
-| Bloom | The slow wave that opens and closes the choir in `adams` |
-| Cell | A group of 3 to 8 eighth notes with an accent on the first |
-| Cent | A hundredth of a semitone |
-| Contour | The order in which an arpeggio visits the chord's notes |
-| Equal temperament | The octave split into twelve equal steps, as on a piano |
-| Eighth note | Half a beat; the smallest step of the lead part |
-| Fifth | Seven semitones, such as C to G |
-| Inversion | A chord with a note other than its root at the bottom |
-| Just intonation | Tuning by simple frequency ratios |
-| Load | Intensity, from 0 to 1 |
-| Polyrhythm | Two or more pulses at once, such as 3 against 2 |
-| Register | How high or low something is played |
-| Rhythmic cycle | One pass through the list of cells |
-| Root | The note a chord is named after |
-| Third | Three semitones (minor) or four (major) |
-| Tonnetz | A map of notes on which triads are triangles |
-| Triad | A chord of three notes: root, third and fifth |
-| Voicing | Which octave each note of a chord is played in |
+| Additive rhythm | Rhythm built by chaining short groups of unequal length (like `3+3+4`) rather than dividing an even bar |
+| Arpeggio | The notes of a chord played one after another rather than all at once |
+| Bloom | The slow, non-repeating dual wave that opens and closes the choir in `adams` |
+| Cell | A short group of 3 to 8 eighth notes kicked off by a slight accent on its first note |
+| Cent | One hundredth of a semitone — used to measure fine tuning nuances |
+| Contour | The up-and-down path an arpeggio traces through the voiced notes of a chord |
+| Equal temperament | Standard keyboard tuning, splitting the octave into twelve identical half steps |
+| Eighth note | Half of a quarter-note beat; the basic rhythmic atom of the lead parts |
+| Fifth | An interval of seven semitones (such as C up to G) — open, stable, and grounding |
+| Inversion | Voicing a chord with its third or fifth on the bottom instead of its root |
+| Just intonation | Tuning intervals to pure whole-number frequency ratios (`3:2`, `5:4`, `6:5`) so they ring without beating |
+| Load | The engine's `0` to `1` intensity dial |
+| Polyrhythm | Two or more independent pulses sharing the same clock, such as 3 beats against 2 |
+| Register | Which height on the keyboard — low, middle, or high — a part occupies |
+| Rhythmic cycle | One complete pass through the current sequence of additive cells |
+| Root | The home pitch a triad is named after (C in C major or C minor) |
+| Third | Three semitones above the root (minor) or four semitones (major) — the note that sets the chord's mood |
+| Tonnetz | A lattice of fifths and thirds where major and minor triads appear as neighboring triangles |
+| Triad | A three-note chord stacked from a root, third, and fifth |
+| Voicing | The specific octaves and vertical spacing chosen for the notes of a chord |
 
-[^riemann]: Bernhard. The chord moves are Hugo's. No relation, until now.
+[^riemann]: Bernhard, not Hugo. The **P**, **L**, and **R** chord moves are named after Hugo Riemann.

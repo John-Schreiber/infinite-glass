@@ -68,6 +68,13 @@ globalThis.GlassPresets = {
       "source": "golden",
       "freedom": "varied",
       "bpm": 126
+    },
+    "Morse Pulse": {
+      "style": "adams",
+      "beat": "none",
+      "lead": "pulse",
+      "source": "thue-morse",
+      "freedom": "varied"
     }
   }
 };

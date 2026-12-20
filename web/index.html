@@ -18,7 +18,10 @@
 <body>
   <header>
     <h1>Infinite Glass</h1>
-    <button id="play" type="button" class="primary">Start</button>
+    <div class="header-actions">
+      <button id="docs-open" type="button">Guide</button>
+      <button id="play" type="button" class="primary">Start</button>
+    </div>
   </header>
 
   <main>
@@ -108,9 +111,20 @@
       <span><kbd>R</kbd> reset mix</span>
       <span><kbd>H</kbd> Glass loop or free elliptic curve</span>
     </p>
-    <p>The address of this page holds your settings: copy it to share the piece. <a href="https://github.com/John-Schreiber/infinite-glass" rel="noopener noreferrer">Source on GitHub</a>.</p>
+    <p>The address of this page holds your settings: copy it to share the piece. <button type="button" class="link-btn" onclick="document.getElementById('docs-open').click()">Read the guide</button> · <a href="https://github.com/John-Schreiber/infinite-glass" rel="noopener noreferrer">Source on GitHub</a>.</p>
     <p id="status" role="status"></p>
   </footer>
+
+  <dialog id="docs" class="docs" aria-label="Infinite Glass guide">
+    <div class="docs-bar">
+      <div class="row">
+        <button type="button" data-doc="theory" aria-pressed="true">Music theory</button>
+        <button type="button" data-doc="readme" aria-pressed="false">README</button>
+      </div>
+      <button id="docs-close" type="button">Close</button>
+    </div>
+    <article id="docs-body" class="docs-body"></article>
+  </dialog>
 
   <script type="module" src="./main.js"></script>
 </body>
