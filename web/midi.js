@@ -63,13 +63,16 @@
     /** Faders as channel volume, and slow swells as expression. */
     volumes(swells) {
       const out = [];
+      const tension = this.control.tension ?? 0.5;
+      const modWheel = 127 * tension;
+      const brightness = 127 * (1 - tension * 0.75);
       for (const part in CHANNELS) {
         const [channel] = CHANNELS[part];
         // General MIDI: loudness goes with the square of the value
         const volume = 100 * Math.sqrt(this.control.gain(part));
         const swell = 127 * Math.sqrt(swells[part] ?? 1);
         for (const to of part === "choir" && this.tuning ? [channel, ...TUNED] : [channel]) {
-          for (const [number, exact] of [[7, volume], [11, swell]]) {
+          for (const [number, exact] of [[7, volume], [11, swell], [1, modWheel], [74, brightness]]) {
             const value = clamp(Math.round(exact), 0, 127);
             const key = `${to} ${number}`;
             if (this.sent.get(key) === value) continue;

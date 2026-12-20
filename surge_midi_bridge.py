@@ -112,7 +112,7 @@ class SurgeBridge:
                         self.last_midi = f"{part} {raw[1]}"
         elif ch in CHANNEL_TO_PART:
             part = CHANNEL_TO_PART[ch]
-            if status in (0x80, 0x90, 0xE0) or (status == 0xB0 and raw[1] in (7, 123)):
+            if status in (0x80, 0x90, 0xE0) or (status == 0xB0 and raw[1] in (1, 7, 11, 74, 123)):
                 self.inbox.put((part, bytes([status, *raw[1:]])))
                 if status == 0x90 and raw[2] > 0:
                     self.last_midi = f"{part} {raw[1]}"
