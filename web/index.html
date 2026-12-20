@@ -36,12 +36,20 @@
 
     <section class="pulse" aria-label="Rhythm and intensity">
       <div id="cells" class="cells" role="img" aria-label="Rhythm cells"></div>
-      <div class="load">
-        <label for="load">Load <span id="load-now">0.25</span></label>
-        <input id="load" type="range" min="0" max="100" value="25" aria-describedby="load-note">
-        <button id="load-auto" type="button" aria-pressed="true">Auto</button>
-        <svg viewBox="0 0 299 40" preserveAspectRatio="none" aria-hidden="true"><polyline id="load-line"/></svg>
-        <p id="load-note" class="note">How intense the music is. The line shows the last five minutes or so.</p>
+      <div class="macros">
+        <div class="load">
+          <label for="load">Intensity <span id="load-now">0.25</span></label>
+          <input id="load" type="range" min="0" max="100" value="25" aria-describedby="load-note">
+          <button id="load-auto" type="button" aria-pressed="true">Auto</button>
+          <svg viewBox="0 0 299 40" preserveAspectRatio="none" aria-hidden="true"><polyline id="load-line"/></svg>
+          <p id="load-note" class="note">How intense the music is. The line shows the last five minutes or so.</p>
+        </div>
+        <div class="tension">
+          <label for="tension">Tension <span id="tension-now">0.50</span></label>
+          <input id="tension" type="range" min="0" max="100" value="50" aria-describedby="tension-note">
+          <button id="tension-reset" type="button" aria-pressed="true">Even</button>
+          <p id="tension-note" class="note">Smooth and warm toward 0; darker, wider and spookier toward 1.</p>
+        </div>
       </div>
     </section>
 

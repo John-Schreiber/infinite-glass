@@ -254,9 +254,15 @@ input[type="number"] {
   background: var(--chord);
 }
 
-.load {
+.macros {
   display: grid;
-  grid-template-columns: 6rem 1fr auto;
+  gap: 1.25rem;
+}
+
+.load,
+.tension {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr auto;
   align-items: center;
   gap: 0 0.75rem;
 }
@@ -268,11 +274,13 @@ input[type="number"] {
   border-bottom: 1px solid var(--line);
 }
 
-.load .note {
+.load .note,
+.tension .note {
   grid-column: 1 / -1;
 }
 
 #load-now,
+#tension-now,
 .strip output {
   font-variant-numeric: tabular-nums;
 }

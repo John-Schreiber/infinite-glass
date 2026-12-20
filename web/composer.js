@@ -42,7 +42,8 @@
       this.style = "glass";
       this.beat = "wood";
       this.lead = "piano";
-      this.bpm = null; // null: the style's own tempo
+      this.bpm = null;
+      this.tension = 0.5; // null: the style's own tempo
       Object.assign(this, settings);
       this.resetLevels();
       this.muted = new Set();
@@ -671,10 +672,15 @@
         this.route = [];
         // Repeating a move would undo it
         if (this.source.wanders && reading.op === this.lastOp) return { L: "P", R: "L", P: "R" }[reading.op];
+        // At higher tension, occasionally twist an R move into P/L for a darker turn
+        if (control.tension > 0.7 && reading.op === "R" && this.step % 2 === 0) return "P";
         return reading.op;
       }
       if (!this.route.length) { // home again: plan the next trip
-        const visit = { R: ["R", "L"], L: ["L", "R"] }[reading.op];
+        const tension = control.tension ?? 0.5;
+        let visit = { R: ["R", "L"], L: ["L", "R"] }[reading.op];
+        if (!visit && !strict && tension > 0.75) visit = ["P", "L"];
+        if (tension < 0.25) visit = undefined;
         this.visiting = visit !== undefined && !strict && !this.visiting;
         // Sometimes a full trip in a nearby key, and back
         this.route = this.visiting ? [...visit, ...GLASS_OPS, visit[1], visit[0]] : [...GLASS_OPS];

@@ -82,12 +82,15 @@
     const hash = new URLSearchParams(location.hash.slice(1));
     for (const key in CHOICES) if (CHOICES[key].includes(hash.get(key))) control[key] = hash.get(key);
     control.bpm = whole(hash.get("bpm"), BPM_RANGE);
+    const t = hash.get("tension");
+    control.tension = t !== null && /^\d{1,3}$/.test(t) && t >= 0 && t <= 100 ? Number(t) / 100 : 0.5;
     seed = whole(hash.get("seed"), SEED_RANGE) ?? 0;
   }
 
   function writeHash() {
     const hash = new URLSearchParams(Object.keys(CHOICES).map((key) => [key, control[key]]));
     if (control.bpm) hash.set("bpm", control.bpm);
+    if (Math.abs((control.tension ?? 0.5) - 0.5) > 0.005) hash.set("tension", Math.round(control.tension * 100));
     hash.set("seed", seed);
     history.replaceState(null, "", `#${hash}`);
   }
@@ -223,6 +226,16 @@
     else control.override("load", value);
     $("load-auto").ariaPressed = String(value === null);
     showHeard();
+  }
+
+  function setTension(value, persist = true) {
+    const clamped = clamp(value, 0, 1);
+    control.tension = clamped;
+    engine.setTension(clamped);
+    $("tension").value = Math.round(clamped * 100);
+    setText($("tension-now"), clamped.toFixed(2));
+    $("tension-reset").ariaPressed = String(Math.abs(clamped - 0.5) < 0.005);
+    if (persist) writeHash();
   }
 
   // Output -------------------------------------------------------------------
@@ -686,12 +699,15 @@
   pick(picked);
   showSettings();
   showMix();
+  setTension(control.tension ?? 0.5, false);
   readColours();
   new ResizeObserver(resizeCanvas).observe(canvas);
 
   $("play").onclick = togglePlay;
   $("load").oninput = () => setLoad($("load").valueAsNumber / 100);
   $("load-auto").onclick = () => setLoad(null);
+  $("tension").oninput = () => setTension($("tension").valueAsNumber / 100);
+  $("tension-reset").onclick = () => setTension(0.5);
   $("bpm").onchange = () => {
     const bpm = $("bpm").valueAsNumber;
     set({ bpm: bpm ? Math.round(clamp(bpm, ...BPM_RANGE)) : null });
@@ -722,6 +738,7 @@
   window.addEventListener("hashchange", () => {
     const old = seed;
     readHash();
+    setTension(control.tension ?? 0.5, false);
     if (seed !== old) engine.restart(seed);
     set({});
   });

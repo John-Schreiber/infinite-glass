@@ -333,18 +333,38 @@
       });
       const clip = new WaveShaperNode(ctx, { curve });
       clip.connect(this.fade);
+      this.tension = 0.5;
+      // Gentle mood filter controlled by the Tension slider (transparent at <= 0.5).
+      this.mood = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 20000, Q: 0.7 });
+      this.mood.connect(clip);
       // Browsers add make-up gain to a compressor. Undo it, and scale -4..4 to
       // the -1..1 that the curve covers.
       const limit = { threshold: -5, ratio: 20, knee: 0, attack: 0.002, release: 0.15 };
       const makeup = -0.6 * limit.threshold * (1 - 1 / limit.ratio); // dB
       const trim = new GainNode(ctx, { gain: 10 ** (-makeup / 20) / 4 });
-      trim.connect(clip);
+      trim.connect(this.mood);
       const limiter = new DynamicsCompressorNode(ctx, limit);
       limiter.connect(trim);
       const reverb = new ConvolverNode(ctx, { buffer: impulse(ctx) });
-      reverb.connect(limiter);
+      this.reverbReturn = new GainNode(ctx, { gain: 1 });
+      reverb.connect(this.reverbReturn).connect(limiter);
 
       this.strips = Object.fromEntries(PARTS.map((part) => [part, this.strip(part, limiter, reverb)]));
+    }
+
+    /** Shape reverb amount, tone darkness and slight pitch drift (0 smooth .. 1 spooky). */
+    setTension(value) {
+      this.tension = Math.max(0, Math.min(1, value));
+      const t = this.tension;
+      const now = this.ctx.currentTime;
+      // Reverb: 0.5x (dry, crisp) at 0 -> 1.0x (original) at 0.5 -> 2.1x (cavernous) at 1
+      const wetScale = t <= 0.5 ? 0.5 + t : 1 + (t - 0.5) * 2.2;
+      this.reverbReturn.gain.setTargetAtTime(wetScale, now, 0.04);
+      // Lowpass: fully open through 0.5, smoothly darkening to ~3 kHz at 1
+      const spooky = Math.max(0, (t - 0.5) * 2);
+      const cutoff = 20000 * (3000 / 20000) ** (spooky ** 1.3);
+      this.mood.frequency.setTargetAtTime(cutoff, now, 0.04);
+      this.mood.Q.setTargetAtTime(0.7 + spooky * 1.1, now, 0.04);
     }
 
     /** input -> insert effect -> swell -> fader -> pan -> mix and reverb */
@@ -388,7 +408,11 @@
         const voice = new Voice(this, part, time, velocity);
         PATCHES[part](voice, note);
         this.sounding += 1;
-        if (cents !== null) voice.tune(cents, time);
+        const drift = this.tension > 0.5 && ["arp", "pad", "organ", "brass", "strings", "choir"].includes(part)
+          ? (Math.random() * 2 - 1) * (this.tension - 0.5) * 32
+          : 0;
+        if (cents !== null) voice.tune(cents + drift, time);
+        else if (drift) voice.tune(drift, time);
         if (voice.sources[0].onended) return; // struck: it ends by itself
         this.held.set(key, [...voices, voice]);
       } else if (kind === "tune") {
@@ -450,6 +474,7 @@
         this.rig.fade.gain.value = 0;
         this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
         this.rig.mix(this.control);
+        this.rig.setTension(this.control.tension ?? 0.5);
         this.next = this.ctx.currentTime + 0.1;
         document.addEventListener("visibilitychange", () => this.playing && this.schedule());
         this.tick();
@@ -496,6 +521,10 @@
 
     mix() {
       this.rig?.mix(this.control); // a MidiOut looks at the control by itself
+    }
+
+    setTension(value) {
+      this.rig?.setTension(value);
     }
 
     peak(part) {
