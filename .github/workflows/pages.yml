@@ -22,7 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # New addresses for each version, or browsers mix in old files they kept
-      - run: sed -i -E "s/(src|href)=\"([a-z]+\.(js|css))\"/\1=\"\2?v=${GITHUB_SHA::8}\"/" web/index.html
+      - run: |
+          sed -i -E "s/(src|href)=\"([a-z]+\.(js|css))\"/\1=\"\2?v=${GITHUB_SHA::8}\"/" web/index.html
+          sed -i -E "s/const VERSION = \"dev\"/const VERSION = \"${GITHUB_SHA::8}\"/" web/sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
