@@ -257,6 +257,9 @@ The built-in sounds, levels and pan positions are in `VOICES` in
 
 ## How it works
 
+[The music theory](docs/music-theory.md) explains every musical choice, from the
+chord moves to the tuning, with links to hear each one. In short:
+
 Every chord change is one of three moves. Each keeps two notes and moves the
 third by a step, and each undoes itself:
 
@@ -288,6 +291,7 @@ intervals within about a second, while the strings and piano stay put.
 | [glass/engine.py](glass/engine.py) | Timing, mixing and audio output |
 | [glass/midi.py](glass/midi.py) | MIDI output |
 | [glass/gui.py](glass/gui.py) | The GUI |
+| [docs/music-theory.md](docs/music-theory.md) | The music theory behind it |
 | [web/](web/) | Browser version; `composer.js` is a port of the first two |
 
 Run the tests with:

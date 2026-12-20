@@ -41,6 +41,14 @@ globalThis.GlassPresets = {
       "source": "lorenz",
       "freedom": "strict"
     },
+    "Another Look": {
+      "style": "additive",
+      "beat": "none",
+      "lead": "organ",
+      "source": "golden",
+      "freedom": "varied",
+      "bpm": 138
+    },
     "Elliptic": {
       "style": "glass",
       "beat": "wood",
