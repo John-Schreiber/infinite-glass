@@ -46,7 +46,8 @@ chaotic source gives smooth music.
 ## 2. Harmony: three moves
 
 Every chord is a major or minor triad. Every chord change is one of three moves,
-and each move changes a single note:
+and each move changes a single note. The moves come from
+[neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory):
 
 | Move | From C major | From C minor | The moving note |
 |---|---|---|---|
@@ -712,6 +713,7 @@ into *neo-Riemannian theory*. The note map is older: Leonhard Euler published on
 
 **To read further:**
 
+- Wikipedia, [Neo-Riemannian theory](https://en.wikipedia.org/wiki/Neo-Riemannian_theory), a good place to start.
 - Richard Cohn, *Audacious Euphony* (2012), on chords that move by small steps.
 - David Lewin, *Generalized Musical Intervals and Transformations* (1987); demanding.
 - Robert Fink, *Repeating Ourselves* (2005), on minimalism and disco.
