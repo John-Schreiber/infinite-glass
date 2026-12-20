@@ -54,6 +54,7 @@
   const SEED_RANGE = [0, 9999];
   const MIX_KEY = "infinite-glass-mix";
   const MIDI_KEY = "infinite-glass-midi";
+  const GLIDE_PARTS = new Set(["arp", "bass", "pad", "organ", "brass", "strings", "choir", "synthbass", "synth"]);
 
   const control = new Control();
   Object.assign(control, resolve());
@@ -111,8 +112,6 @@
       // Storage is blocked: it lasts until the page closes
     }
   }
-
-  const GLIDE_PARTS = new Set(["arp", "bass", "pad", "organ", "brass", "strings", "choir", "synthbass", "synth"]);
 
   function loadMix() {
     const { levels, muted, tuned } = recall(MIX_KEY);
