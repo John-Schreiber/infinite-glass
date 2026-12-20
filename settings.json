@@ -1,0 +1,61 @@
+{
+  "defaults": {
+    "source": "glass",
+    "freedom": "strict",
+    "style": "glass",
+    "beat": "wood",
+    "lead": "piano",
+    "patches": {}
+  },
+  "presets": {
+    "Glass meets Moroder": {
+      "style": "glass",
+      "beat": "moroder",
+      "lead": "organ"
+    },
+    "Pruit Igoe": {
+      "style": "glass",
+      "beat": "none",
+      "lead": "organ",
+      "source": "glass",
+      "freedom": "strict",
+      "bpm": 132
+    },
+    "Harmonium": {
+      "style": "adams",
+      "beat": "none",
+      "lead": "pulse",
+      "source": "golden",
+      "freedom": "varied"
+    },
+    "Shaker Loops": {
+      "style": "adams",
+      "beat": "none",
+      "lead": "piano",
+      "source": "thue-morse",
+      "freedom": "varied"
+    },
+    "Two Pages": {
+      "style": "additive",
+      "beat": "none",
+      "lead": "organ",
+      "source": "lorenz",
+      "freedom": "strict"
+    },
+    "Adams at the disco": {
+      "style": "adams",
+      "beat": "moroder",
+      "lead": "pulse",
+      "source": "golden",
+      "freedom": "varied",
+      "bpm": 126
+    },
+    "Elliptic": {
+      "style": "glass",
+      "beat": "wood",
+      "lead": "piano",
+      "source": "ecc",
+      "freedom": "free"
+    }
+  }
+}

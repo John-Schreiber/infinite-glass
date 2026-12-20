@@ -1,0 +1,6 @@
+__pycache__/
+.venv/
+/surge/
+/archive/
+/mix.json
+*.tmp

@@ -1,0 +1,481 @@
+// Plays the composer's events with the Web Audio API: one small synth patch per
+// part, a mixer, a shared reverb and a limiter. Everything is generated; there
+// are no samples to download.
+
+"use strict";
+
+(() => {
+  const { PARTS, Composer } = Glass;
+
+  const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
+  const FADE = 0.02; // time constant for play, pause and fader moves
+
+  // For each part: pan, amount of reverb, a typical note and velocity, and the
+  // gain in dB that brings that note to the same loudness as in surge_host.py.
+  // Touch is how strongly velocity changes the volume.
+  const VOICES = {
+    arp: { pan: -0.1, wet: 0.3, note: 67, velocity: 65, trim: -13.9 },
+    bass: { pan: 0, wet: 0.08, note: 55, velocity: 78, trim: -15.2 },
+    pad: { pan: 0.1, wet: 0.5, note: 43, velocity: 52, trim: -26.1 },
+    claves: { pan: 0.35, wet: 0.3, note: 84, velocity: 88, trim: -6.3 },
+    wood: { pan: -0.4, wet: 0.25, note: 67, velocity: 60, trim: -9.2 },
+    tom: { pan: 0.15, wet: 0.25, note: 48, velocity: 70, trim: -13.2 },
+    shaker: { pan: 0.5, wet: 0.15, note: 60, velocity: 32, trim: -11.5 },
+    organ: { pan: 0.1, wet: 0.1, note: 70, velocity: 95, touch: 0.5, trim: -11 },
+    brass: { pan: 0.3, wet: 0.35, note: 62, velocity: 75, trim: -27.3 },
+    strings: { pan: -0.3, wet: 0.35, note: 66, velocity: 80, trim: -22.9 },
+    choir: { pan: -0.1, wet: 0.6, note: 62, velocity: 80, trim: -12.7 },
+    synthbass: { pan: 0, wet: 0.02, note: 45, velocity: 95, trim: -16.1 },
+    kick: { pan: 0, wet: 0.03, note: 48, velocity: 100, trim: -5.5 },
+    hat: { pan: 0.25, wet: 0.05, note: 72, velocity: 80, trim: -11.2 },
+    clap: { pan: -0.15, wet: 0.25, note: 60, velocity: 90, trim: 4.3 },
+    synth: { pan: 0.2, wet: 0.15, note: 76, velocity: 85, trim: -9.7 },
+  };
+
+  const hertz = (note) => 440 * 2 ** ((note - 69) / 12);
+
+  /** One sounding note: sources and filters that end in an envelope. */
+  class Voice {
+    constructor(rig, part, time, velocity) {
+      this.ctx = rig.ctx;
+      this.rig = rig;
+      this.time = time;
+      const { velocity: typical, touch = 1.5 } = VOICES[part];
+      this.peak = (velocity / typical) ** touch;
+      this.sources = [];
+      this.env = this.gain(0, rig.strips[part].input);
+    }
+
+    /** Play a wave ("sine", ... or a PeriodicWave) into a node or parameter. */
+    osc(wave, frequency, gain = 1, to = this.env, detune = 0) {
+      const osc = new OscillatorNode(this.ctx, { frequency: frequency * 2 ** (detune / 1200) });
+      if (typeof wave === "string") osc.type = wave;
+      else osc.setPeriodicWave(wave);
+      osc.connect(this.gain(gain, to));
+      osc.start(this.time);
+      this.sources.push(osc);
+      return osc;
+    }
+
+    noise(gain = 1, to = this.env) {
+      const source = new AudioBufferSourceNode(this.ctx, { buffer: this.rig.noise, loop: true });
+      source.connect(this.gain(gain, to));
+      source.start(this.time, Math.random());
+      this.sources.push(source);
+    }
+
+    gain(gain, to = this.env) {
+      const node = new GainNode(this.ctx, { gain });
+      node.connect(to);
+      return node;
+    }
+
+    filter(type, frequency, Q = 0, to = this.env) {
+      const node = new BiquadFilterNode(this.ctx, { type, frequency, Q });
+      node.connect(to);
+      return node;
+    }
+
+    /** Move a parameter from one value towards another. */
+    sweep(param, from, to, seconds) {
+      param.setValueAtTime(from, this.time);
+      param.setTargetAtTime(to, this.time, seconds);
+    }
+
+    /** A note that lasts until off(): all times in seconds. */
+    sustain({ attack, decay = 1, level = 1, release }) {
+      this.attacked = this.time + attack;
+      this.release = release;
+      this.env.gain.setValueAtTime(0, this.time);
+      this.env.gain.linearRampToValueAtTime(this.peak, this.attacked);
+      if (level < 1) this.env.gain.setTargetAtTime(this.peak * level, this.attacked, decay);
+    }
+
+    /** A note that dies away by itself. */
+    strike(decay, attack = 0.001) {
+      this.sustain({ attack, release: decay });
+      this.off(this.time);
+    }
+
+    off(time) {
+      const at = Math.max(time, this.attacked);
+      this.env.gain.setTargetAtTime(0, at, this.release);
+      for (const source of this.sources) source.stop(at + 8 * this.release);
+      this.sources[0].onended = () => {
+        this.env.disconnect();
+        this.rig.sounding -= 1;
+      };
+    }
+
+    tune(cents, time) {
+      for (const osc of this.sources) osc.detune.setTargetAtTime(cents, time, SETTLE);
+    }
+  }
+
+  const PATCHES = {
+    /** Two-operator FM piano, plus a short knock of the hammer. */
+    arp(v, note) {
+      const f = hertz(note);
+      const index = v.gain(0, v.osc("sine", f).frequency);
+      v.sweep(index.gain, f * Math.min(4, 2.2 * v.peak), f * 0.35, 0.18);
+      v.osc("sine", f, 1, index);
+      const hammer = v.gain(0);
+      v.sweep(hammer.gain, 0.25, 0, 0.012);
+      v.osc("sine", f * 7.03, 1, hammer);
+      v.sustain({ attack: 0.002, decay: 250 / f, level: 0, release: 0.09 });
+    },
+
+    /** Round plucked bass. Its notes are written an octave up. */
+    bass(v, note) {
+      const f = hertz(note - 12);
+      const tone = v.filter("lowpass", 400, 1);
+      v.sweep(tone.frequency, 350 + 900 * v.peak, 280, 0.12);
+      v.osc("triangle", f, 1, tone);
+      v.osc("sawtooth", f, 0.35, tone);
+      v.sustain({ attack: 0.006, decay: 0.5, level: 0.35, release: 0.06 });
+    },
+
+    /** Quiet organ bed. */
+    pad(v, note) {
+      const tone = v.filter("lowpass", 1400);
+      v.osc(v.rig.waves.drawbars, hertz(note), 1, tone, -3);
+      v.osc(v.rig.waves.drawbars, hertz(note), 0.6, tone, 4);
+      v.sustain({ attack: 0.12, release: 0.22 });
+    },
+
+    claves(v, note) {
+      v.osc("sine", hertz(note) * 1.19);
+      v.osc("sine", hertz(note) * 3.1, 0.25);
+      v.strike(0.022);
+    },
+
+    /** Two partials of a hollow block, tuned to the chord. */
+    wood(v, note) {
+      v.osc("sine", hertz(note));
+      v.osc("sine", hertz(note) * 2.42, 0.45);
+      v.noise(0.5, v.filter("bandpass", hertz(note) * 2, 3));
+      v.strike(0.032);
+    },
+
+    tom(v, note) {
+      const f = hertz(note) * 0.75;
+      v.sweep(v.osc("sine", f).frequency, f * 1.9, f, 0.05);
+      v.noise(0.15, v.filter("lowpass", 900));
+      v.strike(0.13, 0.002);
+    },
+
+    shaker(v) {
+      v.noise(1, v.filter("bandpass", 6500, 0.8));
+      v.strike(0.022, 0.012);
+    },
+
+    /** Round, dark drawbar organ: sines only, no vibrato. */
+    organ(v, note) {
+      v.osc(v.rig.waves.hammond, hertz(note) / 2); // from its 16' drawbar up
+      v.sustain({ attack: 0.004, release: 0.012 });
+    },
+
+    /** Three detuned horns whose filter opens slowly. */
+    brass(v, note) {
+      const tone = v.filter("lowpass", 350, 1);
+      tone.frequency.setValueAtTime(350, v.time);
+      tone.frequency.linearRampToValueAtTime(700 + 1300 * v.peak, v.time + 0.3);
+      for (const detune of [-7, 0, 6]) v.osc("sawtooth", hertz(note), 1, tone, detune);
+      v.sustain({ attack: 0.035, release: 0.07 });
+    },
+
+    /** Bowed strings; the tremolo is in their channel strip. */
+    strings(v, note) {
+      const tone = v.filter("lowpass", 1500 + 1500 * v.peak);
+      for (const detune of [-6, 5]) v.osc("sawtooth", hertz(note), 1, tone, detune);
+      v.sustain({ attack: 0.018, release: 0.05 });
+    },
+
+    /** Voices; the vowel is in their channel strip. */
+    choir(v, note, held) {
+      for (const detune of [-5, 0, 4]) v.osc("sawtooth", hertz(note), 1, v.env, detune);
+      v.sustain(held ? { attack: 0.35, release: 0.3 } : { attack: 0.012, release: 0.035 });
+    },
+
+    synthbass(v, note) {
+      const f = hertz(note);
+      const tone = v.filter("lowpass", 300, 7);
+      v.sweep(tone.frequency, 500 + 1500 * v.peak, 220, 0.06);
+      v.osc("sawtooth", f, 1, tone);
+      v.osc("square", f, 0.5, tone, 8);
+      v.sustain({ attack: 0.002, decay: 0.15, level: 0.5, release: 0.015 });
+    },
+
+    /** Tight analog pluck; harder notes are brighter. */
+    synth(v, note) {
+      const f = hertz(note);
+      const tone = v.filter("lowpass", 1000, 4);
+      v.sweep(tone.frequency, Math.min(12000, f + 5000 * v.peak), f, 0.03);
+      v.osc("sawtooth", f, 1, tone);
+      v.osc("square", f, 0.5, tone, 7);
+      v.strike(0.03);
+    },
+
+    /** Drops from a click to about 49 Hz for its written C3. */
+    kick(v, note) {
+      const f = hertz(note) * 0.375;
+      v.sweep(v.osc("sine", f).frequency, f * 5, f, 0.025);
+      v.strike(0.1);
+    },
+
+    hat(v) {
+      v.noise(1, v.filter("highpass", 8000));
+      v.strike(0.02);
+    },
+
+    /** A few hands, not quite together. */
+    clap(v) {
+      const hands = v.gain(0);
+      for (const late of [0, 0.011, 0.023]) {
+        hands.gain.setValueAtTime(1, v.time + late);
+        hands.gain.setTargetAtTime(late < 0.02 ? 0.1 : 0.4, v.time + late, 0.003);
+      }
+      v.noise(1, v.filter("bandpass", 1400, 1.2, hands));
+      v.strike(0.06);
+    },
+  };
+
+  /** A waveform from the strengths of its harmonics. */
+  const wave = (ctx, strengths) => new PeriodicWave(ctx, { imag: [0, ...strengths] });
+
+  /** A room, as a burst of noise that fades and darkens. */
+  function impulse(ctx, seconds = 2.6) {
+    const length = Math.round(seconds * ctx.sampleRate);
+    const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: ctx.sampleRate });
+    for (const channel of [0, 1]) {
+      const data = buffer.getChannelData(channel);
+      let smooth = 0;
+      for (let i = Math.round(0.012 * ctx.sampleRate); i < length; i++) {
+        const t = i / length;
+        smooth += (0.6 - 0.5 * t) * (Math.random() * 2 - 1 - smooth);
+        data[i] = smooth * 10 ** (-3 * t) * (1 - t);
+      }
+    }
+    return buffer;
+  }
+
+  function noiseBuffer(ctx) {
+    const buffer = new AudioBuffer({ length: ctx.sampleRate * 2, sampleRate: ctx.sampleRate });
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    return buffer;
+  }
+
+  /** All instruments and the mixer, in a live or an offline audio context. */
+  class Rig {
+    constructor(ctx) {
+      this.ctx = ctx;
+      this.noise = noiseBuffer(ctx);
+      this.waves = {
+        drawbars: wave(ctx, [1, 0.6, 0.35, 0.3, 0, 0.12, 0, 0.1]),
+        hammond: wave(ctx, [0.45, 1, 0.1, 0.4, 0, 0.06]), // 16', 8', 5⅓', 4', 2⅔'
+      };
+      this.held = new Map(); // voices waiting for their "off"
+      this.sounding = 0;
+      this.scratch = new Float32Array(512);
+
+      // mix -> limiter -> safety clip -> fade -> speakers
+      this.fade = new GainNode(ctx);
+      this.fade.connect(ctx.destination);
+      // Straight up to 0.8, then bends so that nothing ever passes 1
+      const curve = Float32Array.from({ length: 8193 }, (_, i) => {
+        const x = i / 1024 - 4;
+        const over = Math.abs(x) - 0.8;
+        return over <= 0 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh(over / 0.2));
+      });
+      const clip = new WaveShaperNode(ctx, { curve });
+      clip.connect(this.fade);
+      // Browsers add make-up gain to a compressor. Undo it, and scale -4..4 to
+      // the -1..1 that the curve covers.
+      const limit = { threshold: -5, ratio: 20, knee: 0, attack: 0.002, release: 0.15 };
+      const makeup = -0.6 * limit.threshold * (1 - 1 / limit.ratio); // dB
+      const trim = new GainNode(ctx, { gain: 10 ** (-makeup / 20) / 4 });
+      trim.connect(clip);
+      const limiter = new DynamicsCompressorNode(ctx, limit);
+      limiter.connect(trim);
+      const reverb = new ConvolverNode(ctx, { buffer: impulse(ctx) });
+      reverb.connect(limiter);
+
+      this.strips = Object.fromEntries(PARTS.map((part) => [part, this.strip(part, limiter, reverb)]));
+    }
+
+    /** input -> insert effect -> swell -> fader -> pan -> mix and reverb */
+    strip(part, mix, reverb) {
+      const { ctx } = this;
+      const { pan, wet, trim } = VOICES[part];
+      const input = new GainNode(ctx, { gain: 10 ** (trim / 20) });
+      const swell = new GainNode(ctx);
+      const fader = new GainNode(ctx);
+      const panner = new StereoPannerNode(ctx, { pan });
+      const meter = new AnalyserNode(ctx, { fftSize: this.scratch.length });
+      if (part === "strings") this.tremolo(input, swell);
+      else if (part === "choir") this.vowel(input, swell);
+      else input.connect(swell);
+      swell.connect(fader).connect(panner).connect(mix);
+      panner.connect(new GainNode(ctx, { gain: wet })).connect(reverb);
+      fader.connect(meter);
+      return { input, swell, fader, meter, swellTo: 1 };
+    }
+
+    tremolo(from, to) {
+      const bow = new GainNode(this.ctx, { gain: 0.75 });
+      const lfo = new OscillatorNode(this.ctx, { type: "triangle", frequency: 13 });
+      lfo.connect(new GainNode(this.ctx, { gain: 0.25 })).connect(bow.gain);
+      lfo.start();
+      from.connect(bow).connect(to);
+    }
+
+    /** Formants of a sung "ah". */
+    vowel(from, to) {
+      const formants = [[300, 0.7, 0.35], [750, 6, 1], [1150, 9, 0.6], [2800, 14, 0.3], [3500, 16, 0.15]];
+      for (const [frequency, Q, gain] of formants) {
+        from
+          .connect(new BiquadFilterNode(this.ctx, { type: "bandpass", frequency, Q }))
+          .connect(new GainNode(this.ctx, { gain }))
+          .connect(to);
+      }
+    }
+
+    play({ kind, part, note, velocity, cents, held }, time) {
+      // A part can hold a tuned note and repeat the same note untuned
+      const key = `${part} ${note} ${cents !== null}`;
+      const voices = this.held.get(key) ?? [];
+      if (kind === "on") {
+        const voice = new Voice(this, part, time, velocity);
+        PATCHES[part](voice, note, held);
+        this.sounding += 1;
+        if (cents !== null) voice.tune(cents, time);
+        if (voice.sources[0].onended) return; // struck: it ends by itself
+        this.held.set(key, [...voices, voice]);
+      } else if (kind === "tune") {
+        voices[0]?.tune(cents, time);
+      } else if (voices.length) {
+        voices.shift().off(time);
+        if (!voices.length) this.held.delete(key);
+      }
+    }
+
+    silence(time) {
+      for (const voices of this.held.values()) for (const voice of voices) voice.off(time);
+      this.held.clear();
+    }
+
+    /** The composer's slow volume changes; parts it leaves out return to 1. */
+    swell(gains, time) {
+      for (const part of PARTS) {
+        const strip = this.strips[part];
+        const gain = gains[part] ?? 1;
+        if (Math.abs(gain - strip.swellTo) < 0.002) continue;
+        strip.swell.gain.setTargetAtTime(gain, time, 0.06);
+        strip.swellTo = gain;
+      }
+    }
+
+    /** Mixer levels, right now. */
+    mix(control) {
+      for (const part of PARTS) {
+        this.strips[part].fader.gain.setTargetAtTime(control.gain(part), this.ctx.currentTime, FADE);
+      }
+    }
+
+    /** What a part is putting out at this moment, as a peak from 0. */
+    peak(part) {
+      this.strips[part].meter.getFloatTimeDomainData(this.scratch);
+      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+    }
+  }
+
+  /** Runs a composer against the audio clock. */
+  class Engine {
+    constructor(control, seed, onStep) {
+      this.control = control;
+      this.composer = new Composer(control, seed);
+      this.onStep = onStep; // called with each step when it is heard
+      this.playing = false;
+      this.ahead = []; // steps that are scheduled but not yet heard
+      this.next = 0; // when the next step begins
+    }
+
+    play() {
+      if (!this.ctx) {
+        this.ctx = new AudioContext({ latencyHint: "playback" });
+        this.rig = new Rig(this.ctx);
+        this.rig.fade.gain.value = 0;
+        this.rig.mix(this.control);
+        this.next = this.ctx.currentTime + 0.1;
+        document.addEventListener("visibilitychange", () => this.playing && this.schedule());
+        this.tick();
+      }
+      clearTimeout(this.suspending);
+      this.playing = true;
+      this.rig.fade.gain.setTargetAtTime(1, this.ctx.currentTime, FADE);
+      return this.ctx.resume();
+    }
+
+    /** Fade out, then stop the clock, so that play() carries on from here. */
+    pause() {
+      this.playing = false;
+      this.rig.fade.gain.setTargetAtTime(0, this.ctx.currentTime, FADE);
+      this.suspending = setTimeout(() => this.ctx.suspend(), 8 * FADE * 1000);
+    }
+
+    /** Begin another piece where this one is. */
+    restart(seed) {
+      this.composer = new Composer(this.control, seed);
+      this.rig?.silence(this.next);
+    }
+
+    /**
+     * Call schedule() every 50 ms of audio time. The end of a silent sound
+     * serves as the timer, because browsers slow setTimeout down in
+     * background tabs. It also stops by itself while the context is suspended.
+     */
+    tick() {
+      this.schedule();
+      this.timer = new ConstantSourceNode(this.ctx, { offset: 0 });
+      this.timer.connect(this.ctx.destination);
+      this.timer.onended = () => {
+        this.timer.disconnect();
+        this.tick();
+      };
+      this.timer.start();
+      this.timer.stop(this.ctx.currentTime + 0.05);
+    }
+
+    schedule() {
+      const { composer, rig, ctx } = this;
+      const until = ctx.currentTime + (document.hidden ? 3 : 0.25);
+      // After a long stall, carry on late instead of rushing to catch up
+      if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
+      while (this.next < until) {
+        const { step, group, inGroup } = composer;
+        const events = composer.nextStep();
+        const length = 30 / composer.bpm;
+        for (const event of events) rig.play(event, this.next + event.at * length);
+        rig.swell(composer.gains(), this.next);
+        const { chord, chordStep, lastOp, load, lengths, style, beat, lead, source, bpm } = composer;
+        this.ahead.push({
+          time: this.next, composer, step, group, inGroup, events,
+          chord, chordStep, lastOp, load, lengths, style, beat, lead, bpm,
+          source: source.name, upcoming: composer.upcoming(),
+        });
+        this.next += length;
+      }
+      this.report();
+    }
+
+    /** Pass on the steps that have reached the speakers. */
+    report() {
+      if (!this.ctx) return;
+      const heard = this.ctx.currentTime - (this.ctx.outputLatency || 0);
+      while (this.ahead.length && this.ahead[0].time <= heard) this.onStep(this.ahead.shift());
+    }
+  }
+
+  globalThis.GlassAudio = { VOICES, Rig, Engine };
+})();
