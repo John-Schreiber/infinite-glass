@@ -119,12 +119,28 @@ test("app.js initializes GLIDE_PARTS before calling loadMix()", () => {
   assert.ok(decl < call, "GLIDE_PARTS must be declared before loadMix() runs");
 });
 
+test("subsetted Surge XT SF2 parses cleanly with all 16 parts under 3 MB", async () => {
+  const { parseSF2 } = await import("./sf2-parser.js");
+  const sf2Path = path.join(__dirname, "public", "soundfonts", "infinite-glass-surge.sf2");
+  const buf = fs.readFileSync(sf2Path);
+  assert.ok(buf.byteLength > 500_000 && buf.byteLength < 3 * 1024 * 1024, `unexpected SF2 size: ${buf.byteLength}`);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  const parsed = parseSF2(ab);
+  assert.equal(parsed.info.version, "2.1");
+  assert.equal(Object.keys(parsed.presets).length, 16);
+  for (const part of PARTS) {
+    assert.ok(parsed.presets[part], `missing SF2 preset for ${part}`);
+    assert.ok(parsed.presets[part].zones.length > 0, `no zones for ${part}`);
+  }
+});
+
 test("dist/ contains valid built PWA artifacts with no file:// links", () => {
   const dist = path.join(__dirname, "dist");
   if (!fs.existsSync(dist)) return; // skipped if run before build
   const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
   assert.doesNotMatch(html, /file:\/\//i);
   assert.ok(fs.existsSync(path.join(dist, "sw.js")));
+  assert.ok(fs.existsSync(path.join(dist, "soundfonts", "infinite-glass-surge.sf2")));
   const manifest = JSON.parse(fs.readFileSync(path.join(dist, "manifest.webmanifest"), "utf8"));
   assert.equal(manifest.name, "Infinite Glass");
   for (const icon of ["icon-180.png", "icon-192.png", "icon-512.png", "icon-512-maskable.png"]) {

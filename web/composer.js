@@ -546,8 +546,8 @@
         const target = this.control.held("load") ?? this.source.liveLoad() ?? this.target;
         this.load += 0.12 * (target - this.load);
       }
-      if (this.inGroup === 0) {
-        if (this.group === 0) this.cycleStart();
+      if (this.inGroup === 0 && this.group === 0) {
+        this.cycleStart();
         this.bpm = this.control.bpm || TEMPO[this.style];
       }
 

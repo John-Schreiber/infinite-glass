@@ -54,7 +54,12 @@
   const SEED_RANGE = [0, 9999];
   const MIX_KEY = "infinite-glass-mix";
   const MIDI_KEY = "infinite-glass-midi";
+  const SYNTH_KEY = "infinite-glass-synth";
   const GLIDE_PARTS = new Set(["arp", "bass", "pad", "organ", "brass", "strings", "choir", "synthbass", "synth"]);
+
+  const BUILT_IN = "built-in"; // default: subsetted Surge XT SF2 SoundFont
+  const TONE = "tone"; // procedural Tone.js synth
+  const ASK = "ask"; // the choice that stands for MIDI until we may list devices
 
   const control = new Control();
   Object.assign(control, resolve());
@@ -63,7 +68,12 @@
   let masterVol = 100; // 0..100%
   readHash();
   loadMix();
-  const engine = new GlassAudio.Engine(control, seed, hear);
+  let synthMode = recall(SYNTH_KEY).mode === TONE ? TONE : BUILT_IN;
+  const makeEngine = (mode) =>
+    mode === TONE
+      ? new GlassAudio.Engine(control, seed, hear)
+      : new GlassSF2.Engine(control, seed, hear);
+  let engine = makeEngine(synthMode);
   engine.setMaster((masterVol / 100) ** 2);
 
   // What is sounding now; until then, the opening chord
@@ -275,8 +285,6 @@
 
   // Output -------------------------------------------------------------------
 
-  const BUILT_IN = "built-in";
-  const ASK = "ask"; // the choice that stands for MIDI until we may list devices
   const output = $("output");
   let midi = null; // the browser's MIDIAccess, once granted
   let port = null; // the device in use
@@ -288,15 +296,39 @@
   function listOutputs() {
     const ports = midi ? [...midi.outputs.values()].filter(({ state }) => state === "connected") : [];
     output.replaceChildren(
-      new Option("Built-in sounds", BUILT_IN),
+      new Option("Surge XT SF2", BUILT_IN),
+      new Option("Tone.js synth", TONE),
       ...ports.map(({ id, name }) => new Option(name || "Unnamed device", id)),
       ...(ports.length ? [] : [new Option("MIDI device…", ASK)]),
     );
-    output.value = port?.id ?? BUILT_IN;
+    output.value = port?.id ?? synthMode;
     // An unplugged device isn't in the list, and selects nothing
-    if (output.selectedIndex < 0) output.value = BUILT_IN;
+    if (output.selectedIndex < 0) output.value = synthMode;
     $("tune-row").hidden = !port;
     return ports;
+  }
+
+  function switchSynth(mode) {
+    if (mode === synthMode && !port) return;
+    const wasPlaying = engine.playing;
+    const old = engine;
+    const oldComposer = old.composer;
+    if (old.playing) old.pause();
+    old.useMidi?.(null);
+    synthMode = mode;
+    remember(SYNTH_KEY, { mode });
+    engine = makeEngine(synthMode);
+    engine.composer = oldComposer;
+    engine.setMaster((masterVol / 100) ** 2);
+    engine.setTension(control.tension ?? 0.5);
+    engine.mix();
+    if (wasPlaying) {
+      engine.play().catch((error) => {
+        $("status").textContent = `This browser couldn't start the sound (${error.message}).`;
+        showPlaying();
+      });
+    }
+    showPlaying();
   }
 
   /** Ask to use MIDI, then pick the only device or the one used last time. */
@@ -335,7 +367,11 @@
     if (old && old !== next) old.close();
     if (next) remember(MIDI_KEY, { name: next.name, tuning: $("tune").checked });
     listOutputs();
-    explain(next ? "Each part has its own channel, with the drums on 10. The built-in sounds are off." : "Or play it on your own synth over MIDI.");
+    explain(next
+      ? "Each part has its own channel, with the drums on 10. The built-in sounds are off."
+      : synthMode === TONE
+        ? "Using the procedural Tone.js synth. Or play it on your own synth over MIDI."
+        : "Using the subsetted Surge XT SF2 SoundFont (~2.4 MB). Or pick Tone.js or MIDI.");
   }
 
   function onPlug({ port: changed }) {
@@ -347,7 +383,7 @@
       showPlaying();
       listOutputs();
       explain(`${changed.name} was unplugged, so the music is paused. Plug it in again or press Play for the built-in sounds.`);
-    } else if (!port && changed.state === "connected" && output.value === BUILT_IN && changed.name === recall(MIDI_KEY).name && !engine.playing) {
+    } else if (!port && changed.state === "connected" && (output.value === BUILT_IN || output.value === TONE) && changed.name === recall(MIDI_KEY).name && !engine.playing) {
       usePort(changed);
     } else {
       listOutputs();
@@ -355,8 +391,19 @@
   }
 
   async function chooseOutput() {
-    if (output.value === ASK) await askForMidi();
-    else await usePort(midi?.outputs.get(output.value) ?? null);
+    if (output.value === ASK) {
+      await askForMidi();
+    } else if (output.value === BUILT_IN || output.value === TONE) {
+      const target = output.value;
+      await usePort(null);
+      switchSynth(target);
+      listOutputs();
+      explain(target === TONE
+        ? "Using the procedural Tone.js synth. Or play it on your own synth over MIDI."
+        : "Using the subsetted Surge XT SF2 SoundFont (~2.4 MB). Or pick Tone.js or MIDI.");
+    } else {
+      await usePort(midi?.outputs.get(output.value) ?? null);
+    }
   }
 
   /** Go back to last time's device, if that needs no question. */

@@ -37,6 +37,10 @@ It also installs as an offline **PWA**:
 - **`J` in the mixer:** toggles just-intonation tuning per instrument relative
   to the current chord root (`pad`, `brass`, and `choir` glide smoothly across
   chord changes).
+- **Output:** defaults to the subsetted **Surge XT SF2** SoundFont (~2.4 MB,
+  all 16 parts rendered from Surge XT with seamless loops, stereo chorus, and
+  hall reverb). Switch to the procedural **Tone.js synth** or any **Web MIDI**
+  device in the **Output** dropdown.
 - **Guide:** opens `docs/music-theory.md` and this README inside the player
   without stopping the music.
 - **URL hash:** holds your settings and piece seed, so copying the address
@@ -117,7 +121,8 @@ uv run --no-project pytest
 
 ## Files
 
-- `web/` — browser app, Tone.js audio engine, Vite + PWA build, `test.mjs`
+- `web/` — browser app, Surge XT SF2 player (default), Tone.js synth option, Vite + PWA build, `test.mjs`
+- `scripts/build_sf2.py` — renders the 16 Surge XT patches into `web/public/soundfonts/infinite-glass-surge.sf2`
 - `docs/music-theory.md` — harmony, rhythm, and number-theory notes
 - `surge_midi_bridge.py` — optional Web MIDI → Surge XT bridge with patch picker
 - `settings.json` / `web/presets.js` — shared presets
