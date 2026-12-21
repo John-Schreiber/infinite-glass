@@ -60,9 +60,11 @@
   Object.assign(control, resolve());
   let seed = 0;
   let tensionAuto = true;
+  let masterVol = 100; // 0..100%
   readHash();
   loadMix();
   const engine = new GlassAudio.Engine(control, seed, hear);
+  engine.setMaster((masterVol / 100) ** 2);
 
   // What is sounding now; until then, the opening chord
   let heard = { ...engine.composer, step: -1, upcoming: engine.composer.upcoming(), events: [] };
@@ -121,12 +123,13 @@
   }
 
   function loadMix() {
-    const { levels, muted, tuned } = recall(MIX_KEY);
+    const { levels, muted, tuned, master } = recall(MIX_KEY);
     for (const part of PARTS) {
       if (Number.isFinite(levels?.[part])) control.setLevel(part, levels[part]);
       if (Array.isArray(muted) && muted.includes(part)) control.muted.add(part);
       if (Array.isArray(tuned) && GLIDE_PARTS.has(part) && tuned.includes(part)) control.tuned.add(part);
     }
+    if (Number.isFinite(master)) masterVol = Math.round(clamp(master, 0, 100));
   }
 
   // Controls -----------------------------------------------------------------
@@ -421,21 +424,32 @@
     applyMix();
   }
 
+  function setMaster(percent) {
+    masterVol = Math.round(clamp(percent, 0, 100));
+    engine.setMaster((masterVol / 100) ** 2);
+    applyMix();
+  }
+
   function resetMix() {
     control.resetLevels();
     control.muted.clear();
     control.solo.clear();
     control.tuned.clear();
+    masterVol = 100;
+    engine.setMaster(1);
     applyMix();
   }
 
   function applyMix() {
     engine.mix();
-    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted], tuned: [...control.tuned] });
+    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted], tuned: [...control.tuned], master: masterVol });
     showMix();
   }
 
   function showMix() {
+    $("master").value = masterVol;
+    $("master").ariaValueText = `${masterVol}%`;
+    setText($("master-now"), `${masterVol}%`);
     for (const part of PARTS) {
       const strip = strips[part];
       const db = Math.round(control.levels[part]);
@@ -768,6 +782,7 @@
   $("bpm-auto").onclick = () => set({ bpm: null });
   $("seed").onchange = () => startPiece(Math.round(clamp($("seed").valueAsNumber || 0, ...SEED_RANGE)));
   $("new").onclick = () => startPiece(Math.floor(Math.random() * (SEED_RANGE[1] + 1)));
+  $("master").oninput = () => setMaster($("master").valueAsNumber);
   $("reset").onclick = resetMix;
   output.onchange = chooseOutput;
   $("tune").onchange = () => usePort(port);

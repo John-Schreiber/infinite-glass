@@ -95,6 +95,11 @@
     <section class="mixer" aria-labelledby="mixer-title">
       <div class="title">
         <h2 id="mixer-title">Mixer</h2>
+        <div class="master-vol">
+          <label for="master">Master</label>
+          <input id="master" type="range" min="0" max="100" step="1" value="100">
+          <output id="master-now" for="master">100%</output>
+        </div>
         <button id="reset" type="button">Reset mix</button>
       </div>
       <div id="strips" class="strips"></div>

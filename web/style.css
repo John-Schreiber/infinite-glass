@@ -365,6 +365,24 @@ legend small {
   padding-top: 1.25rem;
 }
 
+.mixer .title {
+  flex-wrap: wrap;
+}
+
+.master-vol {
+  display: grid;
+  grid-template-columns: auto minmax(6rem, 12rem) 3rem;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+  font-size: 0.9rem;
+}
+
+.master-vol output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
 .strips {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));

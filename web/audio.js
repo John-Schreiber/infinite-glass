@@ -11,6 +11,13 @@ import * as Tone from "tone";
 
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
   const FADE = 0.02; // time constant for play, pause and fader moves
+  const TICK_INTERVAL = 0.05; // seconds of audio time between schedule() calls
+  const WARN_GAP_MS = 150; // log if a 50 ms tick takes longer than this
+  const WARN_DRIFT_MS = 100; // log if wall and audio clocks diverge by this much
+  const WARN_SCHEDULE_MS = 20; // log if schedule() blocks the main thread this long
+  const WARN_VOICES = 60; // log if active sounding voices exceed this
+  const WARN_PEAK = 0.96; // log if master output nears clipping (post soft-clip)
+  const WARN_COOLDOWN_MS = 1500; // minimum ms between repeated warnings of a kind
   // Tiny silent WAV used on older iOS (before navigator.audioSession) so audio
   // plays even when the hardware Ring/Silent switch is on.
   const SILENT_WAV =
@@ -340,14 +347,18 @@ import * as Tone from "tone";
       this.scratch = new Float32Array(512);
       this.tension = 0.5;
 
-      // mix -> limiter -> mood filter -> safety clip -> fade -> speakers
+      // mix -> limiter -> mood filter -> safety clip -> master -> fade -> speakers
       this.fade = new Tone.Gain(1).toDestination();
+      this.master = new Tone.Gain(1).connect(this.fade);
+      this.masterMeter = ctx.createAnalyser();
+      this.masterMeter.fftSize = this.scratch.length;
+      this.fade.connect(this.masterMeter);
       const curve = Float32Array.from({ length: 8193 }, (_, i) => {
         const x = i / 1024 - 4;
         const over = Math.abs(x) - 0.8;
         return over <= 0 ? x : Math.sign(x) * (0.8 + 0.2 * Math.tanh(over / 0.2));
       });
-      const clip = new Tone.WaveShaper(curve).connect(this.fade);
+      const clip = new Tone.WaveShaper(curve).connect(this.master);
       this.mood = new Tone.Filter({ type: "lowpass", frequency: 20000, Q: 0.7 }).connect(clip);
       this.drive = new Tone.Gain(1).connect(this.mood);
       const limiter = new Tone.Limiter(-5);
@@ -471,9 +482,20 @@ import * as Tone from "tone";
       }
     }
 
+    /** Master output gain (0..1 linear). */
+    setMaster(gain) {
+      this.master.gain.setTargetAtTime(Math.max(0, Math.min(1, gain)), this.ctx.currentTime, FADE);
+    }
+
     /** What a part is putting out at this moment, as a peak from 0. */
     peak(part) {
       this.strips[part].meter.getFloatTimeDomainData(this.scratch);
+      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+    }
+
+    /** Current master output peak after the safety clip and fade. */
+    masterPeak() {
+      this.masterMeter.getFloatTimeDomainData(this.scratch);
       return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
     }
   }
@@ -488,22 +510,65 @@ import * as Tone from "tone";
       this.playing = false;
       this.ahead = []; // steps that are scheduled but not yet heard
       this.next = 0; // when the next step begins
+      this.master = 1; // linear master volume (0..1)
+      this.lastTickPerf = null;
+      this.lastTickAudio = null;
+      this.lastWarnAt = new Map();
+    }
+
+    warn(kind, message, data = {}, cooldownMs = WARN_COOLDOWN_MS) {
+      const now = performance.now();
+      const prev = this.lastWarnAt.get(kind) ?? -Infinity;
+      if (now - prev < cooldownMs) return;
+      this.lastWarnAt.set(kind, now);
+      console.warn(`[audio] ${message}`, data);
+    }
+
+    stats() {
+      const ctx = this.ctx;
+      return {
+        state: ctx?.state,
+        hidden: document.hidden,
+        sounding: this.rig?.sounding ?? 0,
+        held: this.rig?.held.size ?? 0,
+        ahead: this.ahead.length,
+        outputLatencyMs: ctx?.outputLatency != null ? Number((ctx.outputLatency * 1000).toFixed(1)) : undefined,
+      };
     }
 
     play() {
       setPlaybackSession(true);
+      if (!this.ctx) {
+        Tone.setContext(new Tone.Context({ latencyHint: "playback" }));
+      }
       const starting = Tone.start();
       if (!this.ctx) {
         this.ctx = Tone.getContext().rawContext;
         this.rig = new Rig(this.ctx);
         this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
+        this.rig.setMaster(this.master);
         this.rig.mix(this.control);
         this.rig.setTension(this.control.tension ?? 0.5);
         this.next = this.ctx.currentTime + 0.04;
-        document.addEventListener("visibilitychange", () => this.playing && this.schedule());
+        console.info("[audio] started", {
+          sampleRate: this.ctx.sampleRate,
+          state: this.ctx.state,
+          baseLatencyMs: this.ctx.baseLatency != null ? Number((this.ctx.baseLatency * 1000).toFixed(1)) : undefined,
+          outputLatencyMs: this.ctx.outputLatency != null ? Number((this.ctx.outputLatency * 1000).toFixed(1)) : undefined,
+        });
+        this.ctx.addEventListener("statechange", () => {
+          if (this.playing && this.ctx.state !== "running") {
+            this.warn("state", `AudioContext became "${this.ctx.state}" while playing`, this.stats(), 500);
+          }
+        });
+        document.addEventListener("visibilitychange", () => {
+          if (this.playing) this.schedule();
+        });
         this.tick();
       }
       clearTimeout(this.suspending);
+      this.lastTickPerf = null;
+      this.lastTickAudio = null;
       this.playing = true;
       this.fadeTo(this.midi ? 0 : 1);
       this.midi?.resume();
@@ -517,6 +582,8 @@ import * as Tone from "tone";
     /** Fade out, then stop the clock, so that play() carries on from here. */
     pause() {
       this.playing = false;
+      this.lastTickPerf = null;
+      this.lastTickAudio = null;
       this.midi?.pause();
       setPlaybackSession(false);
       this.fadeTo(0);
@@ -547,6 +614,11 @@ import * as Tone from "tone";
       this.rig?.mix(this.control); // a MidiOut looks at the control by itself
     }
 
+    setMaster(gain) {
+      this.master = Math.max(0, Math.min(1, gain));
+      this.rig?.setMaster(this.master);
+    }
+
     setTension(value) {
       this.rig?.setTension(value);
     }
@@ -567,6 +639,24 @@ import * as Tone from "tone";
      * background tabs. It also stops by itself while the context is suspended.
      */
     tick() {
+      const nowPerf = performance.now();
+      const nowAudio = this.ctx.currentTime;
+      if (this.playing && this.lastTickPerf !== null && this.lastTickAudio !== null) {
+        const wallGapMs = nowPerf - this.lastTickPerf;
+        const audioGapMs = (nowAudio - this.lastTickAudio) * 1000;
+        const driftMs = Math.abs(wallGapMs - audioGapMs);
+        if (wallGapMs > WARN_GAP_MS || audioGapMs > WARN_GAP_MS || driftMs > WARN_DRIFT_MS) {
+          this.warn("tick-gap", "tick delay or clock drift", {
+            wallGapMs: Number(wallGapMs.toFixed(1)),
+            audioGapMs: Number(audioGapMs.toFixed(1)),
+            driftMs: Number(driftMs.toFixed(1)),
+            ...this.stats(),
+          });
+        }
+      }
+      this.lastTickPerf = nowPerf;
+      this.lastTickAudio = nowAudio;
+
       this.schedule();
       this.timer = this.ctx.createConstantSource();
       this.timer.offset.value = 0;
@@ -576,14 +666,23 @@ import * as Tone from "tone";
         this.tick();
       };
       this.timer.start();
-      this.timer.stop(this.ctx.currentTime + 0.05);
+      this.timer.stop(this.ctx.currentTime + TICK_INTERVAL);
     }
 
     schedule() {
+      const t0 = performance.now();
       const { composer, player, ctx } = this;
       const until = ctx.currentTime + (document.hidden ? 3 : 0.25);
       // After a long stall, carry on late instead of rushing to catch up
-      if (this.next < ctx.currentTime) this.next = ctx.currentTime + 0.05;
+      if (this.next < ctx.currentTime) {
+        const lateMs = (ctx.currentTime - this.next) * 1000;
+        this.warn("late", "scheduler fell behind audio clock (dropout likely)", {
+          lateMs: Number(lateMs.toFixed(1)),
+          ...this.stats(),
+        });
+        this.next = ctx.currentTime + 0.05;
+      }
+      let steps = 0;
       while (this.next < until) {
         const { step, group, inGroup } = composer;
         const events = composer.nextStep();
@@ -597,9 +696,32 @@ import * as Tone from "tone";
           source: source.name, upcoming: composer.upcoming(),
         });
         this.next += length;
+        steps += 1;
       }
       this.midi?.flush(ctx);
       this.report();
+      const tookMs = performance.now() - t0;
+      if (tookMs > WARN_SCHEDULE_MS) {
+        this.warn("slow-schedule", "schedule() blocked the main thread", {
+          tookMs: Number(tookMs.toFixed(1)),
+          steps,
+          ...this.stats(),
+        });
+      }
+      if (!this.midi && this.rig && this.rig.sounding > WARN_VOICES) {
+        this.warn("voices", "high active voice count", {
+          ...this.stats(),
+        }, 2500);
+      }
+      if (!this.midi && this.rig && this.playing) {
+        const peak = this.rig.masterPeak();
+        if (peak >= WARN_PEAK) {
+          this.warn("clip", "hot master output (near clipping)", {
+            peak: Number(peak.toFixed(3)),
+            ...this.stats(),
+          }, 2000);
+        }
+      }
     }
 
     /** Pass on the steps that have reached the speakers. */
