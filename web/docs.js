@@ -120,6 +120,15 @@ function renderMarkdown(md) {
       while (i < lines.length && (/^\s*([-*]|\d+\.)\s+/.test(lines[i]) || (items.length && /^\s{2,}\S/.test(lines[i])))) {
         if (/^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
           items.push(inline(lines[i].replace(/^\s*([-*]|\d+\.)\s+/, "")));
+        } else if (/^\s*```/.test(lines[i])) {
+          const indent = lines[i].match(/^(\s*)/)[1].length;
+          const buf = [];
+          i++;
+          while (i < lines.length && !/^\s*```/.test(lines[i])) {
+            buf.push(esc(lines[i].slice(Math.min(indent, lines[i].match(/^(\s*)/)[1].length))));
+            i++;
+          }
+          items[items.length - 1] += `<pre><code>${buf.join("\n")}</code></pre>`;
         } else {
           items[items.length - 1] += " " + inline(lines[i].trim());
         }
@@ -153,12 +162,13 @@ function renderMarkdown(md) {
   return out.join("\n");
 }
 
+let showCurrent = null;
+
 function setupDocs() {
   const dialog = document.getElementById("docs");
-  const openBtn = document.getElementById("docs-open");
   const body = document.getElementById("docs-body");
   const tabs = document.querySelectorAll("[data-doc]");
-  if (!dialog || !openBtn || !body) return;
+  if (!dialog || !body) return;
 
   let current = "theory";
   function show(key) {
@@ -172,10 +182,10 @@ function setupDocs() {
     tab.addEventListener("click", () => show(tab.dataset.doc));
   }
 
-  openBtn.addEventListener("click", () => {
+  showCurrent = () => {
     if (!body.innerHTML) show(current);
-    dialog.showModal();
-  });
+    if (!dialog.open) dialog.showModal();
+  };
 
   document.getElementById("docs-close")?.addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => {
@@ -199,3 +209,7 @@ function setupDocs() {
 }
 
 setupDocs();
+
+export function openDocs() {
+  showCurrent?.();
+}

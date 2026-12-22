@@ -12,6 +12,7 @@ import * as Tone from "tone";
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
   const FADE = 0.02; // time constant for play, pause and fader moves
   const TICK_INTERVAL = 0.05; // seconds of audio time between schedule() calls
+  const MAX_VOICES = 64;
   const WARN_GAP_MS = 150; // log if a 50 ms tick takes longer than this
   const WARN_DRIFT_MS = 100; // log if wall and audio clocks diverge by this much
   const WARN_SCHEDULE_MS = 20; // log if schedule() blocks the main thread this long
@@ -79,10 +80,12 @@ import * as Tone from "tone";
 
   /** One sounding note built from Tone.js nodes ending in an envelope Gain. */
   class Voice {
-    constructor(rig, part, time, velocity) {
+    constructor(rig, part, time, velocity, isHeld = false) {
       this.ctx = rig.ctx;
       this.rig = rig;
       this.time = time;
+      this.isHeld = isHeld;
+      this.drift = 0;
       const { velocity: typical, touch = 1.5 } = VOICES[part];
       this.peak = (velocity / typical) ** touch;
       this.sources = [];
@@ -118,6 +121,7 @@ import * as Tone from "tone";
       Tone.connect(source, g);
       source.start(this.time, Math.random());
       this.sources.push(source);
+      this.nodes.push(source);
       return source;
     }
 
@@ -151,23 +155,44 @@ import * as Tone from "tone";
     }
 
     off(time) {
+      if (this.cleaned) return;
       const at = Math.max(time, this.attacked);
       const stopAt = at + 8 * this.release;
       this.env.gain.setTargetAtTime(0, at, this.release);
-      for (const source of this.sources) source.stop(stopAt);
-      const delayMs = Math.max(0, (stopAt - this.ctx.currentTime + 0.05) * 1000);
-      setTimeout(() => {
+      let remaining = this.sources.length;
+      const finish = () => {
+        if (this.cleaned) return;
+        this.cleaned = true;
         for (const node of this.nodes) {
           if (typeof node.dispose === "function") node.dispose();
+          else if (typeof node.disconnect === "function") {
+            try { node.disconnect(); } catch {}
+          }
         }
-        this.rig.sounding -= 1;
-      }, delayMs);
+        this.rig.sounding = Math.max(0, this.rig.sounding - 1);
+      };
+      if (!remaining) {
+        finish();
+      } else {
+        for (const source of this.sources) {
+          source.onended = () => {
+            remaining -= 1;
+            if (remaining <= 0) finish();
+          };
+          try { source.stop(stopAt); } catch {
+            remaining -= 1;
+            if (remaining <= 0) finish();
+          }
+        }
+      }
       this.struck = true;
     }
 
-    tune(cents, time) {
+    tune(cents, time, immediate = false) {
       for (const source of this.sources) {
-        if (source.detune) source.detune.setTargetAtTime(cents, time, SETTLE);
+        if (!source.detune) continue;
+        if (immediate) source.detune.setValueAtTime(cents, time);
+        else source.detune.setTargetAtTime(cents, time, SETTLE);
       }
     }
   }
@@ -344,7 +369,8 @@ import * as Tone from "tone";
       };
       this.held = new Map(); // voices waiting for their "off"
       this.sounding = 0;
-      this.scratch = new Float32Array(512);
+      this.scratch = new Float32Array(128);
+      this.lfos = [];
       this.tension = 0.5;
 
       // mix -> limiter -> mood filter -> safety clip -> master -> fade -> speakers
@@ -421,9 +447,17 @@ import * as Tone from "tone";
     tremolo(from, to) {
       const bow = new Tone.Gain(0.75);
       const lfo = new Tone.LFO({ type: "triangle", frequency: 13, min: 0.5, max: 1 }).start();
+      this.lfos.push(lfo);
       lfo.connect(bow.gain);
       from.connect(bow);
       bow.connect(to);
+    }
+
+    dispose() {
+      for (const lfo of this.lfos) {
+        try { lfo.stop(); lfo.dispose(); } catch {}
+      }
+      this.lfos.length = 0;
     }
 
     /** Takes the edge off the high voices. */
@@ -436,23 +470,37 @@ import * as Tone from "tone";
       second.connect(to);
     }
 
-    play({ kind, part, note, velocity, cents }, time) {
-      // A part can hold a tuned note and repeat the same note untuned
-      const key = `${part} ${note} ${cents !== null}`;
+    play({ kind, part, note, velocity, cents, held }, time) {
+      const key = `${part} ${note}`;
       const voices = this.held.get(key) ?? [];
       if (kind === "on") {
-        const voice = new Voice(this, part, time, velocity);
+        if (this.sounding >= MAX_VOICES) {
+          for (const [oldKey, bucket] of this.held) {
+            const victim = bucket.find((v) => !v.isHeld);
+            if (victim) {
+              victim.off(time);
+              bucket.splice(bucket.indexOf(victim), 1);
+              if (!bucket.length) this.held.delete(oldKey);
+              break;
+            }
+          }
+        }
+        const voice = new Voice(this, part, time, velocity, Boolean(held));
         PATCHES[part](voice, note);
         this.sounding += 1;
         const drift = this.tension > 0.5 && MELODIC_DRIFT.has(part)
           ? (Math.random() * 2 - 1) * (this.tension - 0.5) * 48
           : 0;
-        if (cents !== null) voice.tune(cents + drift, time);
-        else if (drift) voice.tune(drift, time);
+        voice.drift = drift;
+        const target = (cents ?? 0) + drift;
+        if (target) voice.tune(target, time, true);
         if (voice.struck) return; // struck: it ends by itself
         this.held.set(key, [...voices, voice]);
       } else if (kind === "tune") {
-        voices[0]?.tune(cents, time);
+        const targetCents = cents ?? 0;
+        for (const voice of voices) {
+          if (voice.isHeld) voice.tune(targetCents + voice.drift, time, false);
+        }
       } else if (voices.length) {
         voices.shift().off(time);
         if (!voices.length) this.held.delete(key);
@@ -489,14 +537,26 @@ import * as Tone from "tone";
 
     /** What a part is putting out at this moment, as a peak from 0. */
     peak(part) {
-      this.strips[part].meter.getFloatTimeDomainData(this.scratch);
-      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+      const data = this.scratch;
+      this.strips[part].meter.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = Math.abs(data[i]);
+        if (v > peak) peak = v;
+      }
+      return peak;
     }
 
     /** Current master output peak after the safety clip and fade. */
     masterPeak() {
-      this.masterMeter.getFloatTimeDomainData(this.scratch);
-      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+      const data = this.scratch;
+      this.masterMeter.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = Math.abs(data[i]);
+        if (v > peak) peak = v;
+      }
+      return peak;
     }
   }
 
@@ -561,9 +621,15 @@ import * as Tone from "tone";
             this.warn("state", `AudioContext became "${this.ctx.state}" while playing`, this.stats(), 500);
           }
         });
-        document.addEventListener("visibilitychange", () => {
+        this.onVisibility = () => {
           if (this.playing) this.schedule();
-        });
+        };
+        document.addEventListener("visibilitychange", this.onVisibility);
+        this.retriggerHeld();
+        this.playing = true;
+        this.tick();
+      } else if (!this.timer) {
+        this.playing = true;
         this.tick();
       }
       clearTimeout(this.suspending);
@@ -575,8 +641,17 @@ import * as Tone from "tone";
       return starting;
     }
 
+    retriggerHeld() {
+      if (!this.player) return;
+      for (const [part, notes] of this.composer.holding) {
+        for (const [note, cents] of notes) {
+          this.player.play({ kind: "on", part, note, velocity: 60, cents, held: true }, this.next);
+        }
+      }
+    }
+
     fadeTo(gain) {
-      this.rig.fade.gain.setTargetAtTime(gain, this.ctx.currentTime, FADE);
+      this.rig?.fade.gain.setTargetAtTime(gain, this.ctx.currentTime, FADE);
     }
 
     /** Fade out, then stop the clock, so that play() carries on from here. */
@@ -586,24 +661,44 @@ import * as Tone from "tone";
       this.lastTickAudio = null;
       this.midi?.pause();
       setPlaybackSession(false);
-      this.fadeTo(0);
-      this.suspending = setTimeout(() => this.ctx.suspend(), this.midi ? 0 : 8 * FADE * 1000);
+      if (this.ctx) {
+        this.fadeTo(0);
+        this.suspending = setTimeout(() => {
+          if (!this.playing && !this.disposed) this.ctx?.suspend();
+        }, this.midi ? 0 : 8 * FADE * 1000);
+      }
+    }
+
+    dispose() {
+      this.disposed = true;
+      this.playing = false;
+      clearTimeout(this.suspending);
+      if (this.timer) {
+        this.timer.onended = null;
+        try { this.timer.stop(); this.timer.disconnect(); } catch {}
+        this.timer = null;
+      }
+      if (this.onVisibility) {
+        document.removeEventListener("visibilitychange", this.onVisibility);
+        this.onVisibility = null;
+      }
+      this.rig?.dispose();
+      this.midi?.stop();
+      this.ctx?.close().catch(() => {});
+      this.ctx = null;
+      this.rig = null;
     }
 
     /** Move to a MidiOut, or to the built-in sounds with null. */
     useMidi(midi) {
       this.midi?.stop();
       this.midi = midi;
-      if (!this.ctx) return;
+      this.midi?.setMaster(this.master);
+      if (!this.rig) return;
       if (midi) this.rig.silence(this.ctx.currentTime);
       this.fadeTo(this.playing && !midi ? 1 : 0);
       if (this.playing) midi?.resume();
-      // Long notes began on the old output: begin them again on this one
-      for (const [part, notes] of this.composer.holding) {
-        for (const [note, cents] of notes) {
-          this.player.play({ kind: "on", part, note, velocity: 60, cents, held: true }, this.next);
-        }
-      }
+      this.retriggerHeld();
     }
 
     get player() {
@@ -617,6 +712,7 @@ import * as Tone from "tone";
     setMaster(gain) {
       this.master = Math.max(0, Math.min(1, gain));
       this.rig?.setMaster(this.master);
+      this.midi?.setMaster(this.master);
     }
 
     setTension(value) {
@@ -639,6 +735,10 @@ import * as Tone from "tone";
      * background tabs. It also stops by itself while the context is suspended.
      */
     tick() {
+      if (!this.playing || this.disposed || !this.ctx) {
+        this.timer = null;
+        return;
+      }
       const nowPerf = performance.now();
       const nowAudio = this.ctx.currentTime;
       if (this.playing && this.lastTickPerf !== null && this.lastTickAudio !== null) {
@@ -658,20 +758,24 @@ import * as Tone from "tone";
       this.lastTickAudio = nowAudio;
 
       this.schedule();
-      this.timer = this.ctx.createConstantSource();
-      this.timer.offset.value = 0;
-      this.timer.connect(this.ctx.destination);
-      this.timer.onended = () => {
-        this.timer.disconnect();
+      const timer = this.ctx.createConstantSource();
+      timer.offset.value = 0;
+      timer.connect(this.ctx.destination);
+      timer.onended = () => {
+        timer.disconnect();
+        if (this.timer === timer) this.timer = null;
         this.tick();
       };
-      this.timer.start();
-      this.timer.stop(this.ctx.currentTime + TICK_INTERVAL);
+      this.timer = timer;
+      timer.start();
+      timer.stop(this.ctx.currentTime + TICK_INTERVAL);
     }
 
     schedule() {
+      if (!this.playing || this.disposed) return;
       const t0 = performance.now();
       const { composer, player, ctx } = this;
+      if (!player || !ctx) return;
       const until = ctx.currentTime + (document.hidden ? 3 : 0.25);
       // After a long stall, carry on late instead of rushing to catch up
       if (this.next < ctx.currentTime) {

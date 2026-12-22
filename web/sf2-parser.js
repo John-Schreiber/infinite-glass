@@ -121,7 +121,10 @@ export function parseSF2(buffer) {
         loopStart: view.getUint32(o + 28, true),
         loopEnd: view.getUint32(o + 32, true),
         sampleRate: view.getUint32(o + 36, true),
-        originalPitch: view.getInt8(o + 40),
+        originalPitch: (() => {
+          const p = view.getUint8(o + 40);
+          return p === 255 ? 60 : p;
+        })(),
         pitchCorrection: view.getInt8(o + 41),
         sampleLink: view.getUint16(o + 42, true),
         sampleType: view.getUint16(o + 44, true),
@@ -150,44 +153,65 @@ export function parseSF2(buffer) {
     const inst = insts[instIdx];
     const nextInst = insts[instIdx + 1];
     if (!inst || !nextInst) return [];
+    const defaults = {
+      loKey: 0,
+      hiKey: 127,
+      loVel: 0,
+      hiVel: 127,
+      attenuationDb: 0,
+      attackS: 0.005,
+      decayS: 0.001,
+      sustainLevel: 1,
+      releaseS: 0.08,
+      sampleModes: 0,
+      rootKey: null,
+      coarseTune: 0,
+      fineTune: 0,
+      scaleTuning: 100,
+      sampleID: null,
+    };
+    const applyGen = (zone, { oper, raw, signed }) => {
+      if (oper === 43) { // keyRange
+        zone.loKey = raw & 0xFF;
+        zone.hiKey = (raw >> 8) & 0xFF;
+      } else if (oper === 44) { // velRange
+        zone.loVel = raw & 0xFF;
+        zone.hiVel = (raw >> 8) & 0xFF;
+      } else if (oper === 48) { // initialAttenuation (centibels)
+        zone.attenuationDb = signed / 10;
+      } else if (oper === 34) { // attackVolEnv
+        zone.attackS = timecentsToSeconds(signed);
+      } else if (oper === 36) { // decayVolEnv
+        zone.decayS = timecentsToSeconds(signed);
+      } else if (oper === 37) { // sustainVolEnv (centibels below peak)
+        zone.sustainLevel = 10 ** (-Math.max(0, Math.min(1000, signed)) / 200);
+      } else if (oper === 38) { // releaseVolEnv
+        zone.releaseS = timecentsToSeconds(signed);
+      } else if (oper === 51) { // coarseTune (semitones)
+        zone.coarseTune = signed;
+      } else if (oper === 52) { // fineTune (cents)
+        zone.fineTune = signed;
+      } else if (oper === 54) { // sampleModes
+        zone.sampleModes = raw;
+      } else if (oper === 56) { // scaleTuning (cents per semitone)
+        zone.scaleTuning = signed;
+      } else if (oper === 58) { // overridingRootKey (-1 means not overridden)
+        zone.rootKey = signed >= 0 && signed <= 127 ? signed : null;
+      } else if (oper === 53) { // sampleID
+        zone.sampleID = raw;
+      }
+    };
     const zones = [];
+    let globalZone = { ...defaults };
     for (let b = inst.bagNdx; b < nextInst.bagNdx; b++) {
       const gStart = ibags[b].genNdx;
       const gEnd = ibags[b + 1]?.genNdx ?? igens.length;
-      const zone = {
-        loKey: 0,
-        hiKey: 127,
-        attenuationDb: 0,
-        attackS: 0.005,
-        releaseS: 0.08,
-        sampleModes: 0,
-        rootKey: null,
-        fineTune: 0,
-        sampleID: null,
-      };
-      for (let g = gStart; g < gEnd; g++) {
-        const { oper, raw, signed } = igens[g];
-        if (oper === 43) { // keyRange
-          zone.loKey = raw & 0xFF;
-          zone.hiKey = (raw >> 8) & 0xFF;
-        } else if (oper === 48) { // initialAttenuation (centibels)
-          zone.attenuationDb = signed / 10;
-        } else if (oper === 34) { // attackVolEnv
-          zone.attackS = timecentsToSeconds(signed);
-        } else if (oper === 38) { // releaseVolEnv
-          zone.releaseS = timecentsToSeconds(signed);
-        } else if (oper === 52) { // fineTune (cents)
-          zone.fineTune = signed;
-        } else if (oper === 54) { // sampleModes
-          zone.sampleModes = raw;
-        } else if (oper === 58) { // overridingRootKey
-          zone.rootKey = raw;
-        } else if (oper === 53) { // sampleID
-          zone.sampleID = raw;
-        }
-      }
+      const zone = { ...globalZone };
+      for (let g = gStart; g < gEnd; g++) applyGen(zone, igens[g]);
       if (zone.sampleID !== null && samples[zone.sampleID]) {
         zones.push(zone);
+      } else if (b === inst.bagNdx) {
+        globalZone = zone;
       }
     }
     return zones;

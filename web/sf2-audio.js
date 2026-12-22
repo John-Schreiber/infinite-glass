@@ -13,7 +13,12 @@ import { parseSF2 } from "./sf2-parser.js";
   const SF2_URL = "./soundfonts/infinite-glass-surge.sf2";
   const SETTLE = 0.22; // seconds for held voices to glide towards pure intervals
   const FADE = 0.02; // time constant for play, pause and fader moves
-  const TICK_INTERVAL = 0.05; // seconds of audio time between schedule() calls
+  const TICK_INTERVAL = 0.1; // seconds of audio time between schedule() calls
+  const MAX_VOICES = 64;
+
+  // Shared parsed SF2 cache across Engine instances (e.g. synth switching)
+  let cachedSF2 = null;
+  let loadingSF2 = null;
 
   // Tiny silent WAV used on older iOS so audio plays with the Silent switch on.
   const SILENT_WAV =
@@ -71,7 +76,7 @@ import { parseSF2 } from "./sf2-parser.js";
   const ONE_SHOT_PARTS = new Set(["claves", "wood", "tom", "shaker", "kick", "hat", "clap"]);
 
   /** Warm stereo hall impulse modeled after pedalboard.Reverb(room_size=0.55, damping=0.5). */
-  function hallImpulse(ctx, seconds = 2.5) {
+  function hallImpulse(ctx, seconds = 1.7) {
     const length = Math.round(seconds * ctx.sampleRate);
     const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
     const preDelay = Math.round(0.014 * ctx.sampleRate);
@@ -112,6 +117,7 @@ import { parseSF2 } from "./sf2-parser.js";
       { base: 0.011, depth: 0.0028, rate: 0.47, pan: -0.75 },
       { base: 0.019, depth: 0.0034, rate: 0.31, pan: 0.75 },
     ];
+    const lfos = [];
     for (const d of delays) {
       const delay = ctx.createDelay(0.05);
       delay.delayTime.value = d.base;
@@ -123,6 +129,7 @@ import { parseSF2 } from "./sf2-parser.js";
       lfo.connect(mod);
       mod.connect(delay.delayTime);
       lfo.start();
+      lfos.push(lfo);
 
       const panner = ctx.createStereoPanner();
       panner.pan.value = d.pan;
@@ -134,7 +141,7 @@ import { parseSF2 } from "./sf2-parser.js";
       panner.connect(gain);
       gain.connect(output);
     }
-    return { input, output };
+    return { input, output, stop: () => { for (const lfo of lfos) { try { lfo.stop(); } catch {} } } };
   }
 
   function decodeSF2Buffers(ctx, sf2) {
@@ -146,24 +153,28 @@ import { parseSF2 } from "./sf2-parser.js";
     });
   }
 
-  function findZone(preset, note) {
+  function findZone(preset, note, velocity = 100) {
     if (!preset) return null;
     for (const z of preset.zones) {
-      if (note >= z.loKey && note <= z.hiKey) return z;
+      if (note >= z.loKey && note <= z.hiKey && velocity >= (z.loVel ?? 0) && velocity <= (z.hiVel ?? 127)) {
+        return z;
+      }
     }
-    return preset.zones[0] ?? null;
+    return null;
   }
 
   /** One sounding SF2 sample voice. */
   class SampleVoice {
-    constructor(rig, part, note, velocity, time) {
+    constructor(rig, part, note, velocity, time, isHeld = false) {
       this.ctx = rig.ctx;
       this.rig = rig;
       this.part = part;
+      this.isHeld = isHeld;
+      this.drift = 0;
       this.struck = false;
       const spec = VOICES[part];
       const preset = rig.sf2.presets[part];
-      const zone = findZone(preset, note);
+      const zone = findZone(preset, note, velocity);
       if (!zone) {
         this.struck = true;
         return;
@@ -179,10 +190,12 @@ import { parseSF2 } from "./sf2-parser.js";
       src.buffer = buffer;
 
       const root = zone.rootKey ?? sample.originalPitch ?? note;
-      const baseCents = (note - root) * 100 + (zone.fineTune || 0) + (sample.pitchCorrection || 0);
-      src.playbackRate.setValueAtTime(2 ** (baseCents / 1200), time);
+      const scale = zone.scaleTuning ?? 100;
+      const baseCents = (note - root) * scale + (zone.coarseTune || 0) * 100 + (zone.fineTune || 0) + (sample.pitchCorrection || 0);
+      this.baseRate = 2 ** (baseCents / 1200);
+      src.playbackRate.setValueAtTime(this.baseRate, time);
 
-      const isLoop = zone.sampleModes === 1 && sample.loopEndRel > sample.loopStartRel;
+      const isLoop = (zone.sampleModes === 1 || zone.sampleModes === 3) && sample.loopEndRel > sample.loopStartRel;
       if (isLoop) {
         src.loop = true;
         src.loopStart = sample.loopStartRel / sample.sampleRate;
@@ -202,15 +215,18 @@ import { parseSF2 } from "./sf2-parser.js";
 
       let head = src;
       if (spec.velFilter) {
-        const filter = rig.ctx.createBiquadFilter();
-        filter.type = "lowpass";
         const bright = Math.max(0.25, Math.min(1.5, velocity / 96));
         const cutoff = Math.min(18000, 1400 + 13500 * bright ** (1.3 * spec.velFilter));
-        filter.frequency.setValueAtTime(cutoff, time);
-        filter.Q.value = 0.6;
-        head.connect(filter);
-        head = filter;
-        this.filter = filter;
+        // Skip per-note filter allocation when near full brightness.
+        if (cutoff < 15000) {
+          const filter = rig.ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.setValueAtTime(cutoff, time);
+          filter.Q.value = 0.6;
+          head.connect(filter);
+          head = filter;
+          this.filter = filter;
+        }
       }
 
       head.connect(env);
@@ -248,9 +264,16 @@ import { parseSF2 } from "./sf2-parser.js";
       this.struck = true;
     }
 
-    tune(cents, time) {
-      if (!this.src || !this.src.detune || this.cleaned) return;
-      this.src.detune.setTargetAtTime(cents, time, SETTLE);
+    tune(cents, time, immediate = false) {
+      if (!this.src || this.cleaned) return;
+      if (this.src.detune) {
+        if (immediate) this.src.detune.setValueAtTime(cents, time);
+        else this.src.detune.setTargetAtTime(cents, time, SETTLE);
+      } else {
+        const rate = this.baseRate * 2 ** (cents / 1200);
+        if (immediate) this.src.playbackRate.setValueAtTime(rate, time);
+        else this.src.playbackRate.setTargetAtTime(rate, time, SETTLE);
+      }
     }
   }
 
@@ -262,7 +285,7 @@ import { parseSF2 } from "./sf2-parser.js";
       this.buffers = decodeSF2Buffers(ctx, sf2);
       this.held = new Map();
       this.sounding = 0;
-      this.scratch = new Float32Array(512);
+      this.scratch = new Float32Array(128);
       this.tension = 0.5;
 
       // preBus -> glue -> warmth -> drive -> mood filter -> safety clip -> master -> fade -> out
@@ -286,6 +309,7 @@ import { parseSF2 } from "./sf2-parser.js";
       });
       const clip = ctx.createWaveShaper();
       clip.curve = curve;
+      clip.oversample = "2x";
       clip.connect(this.master);
 
       this.mood = ctx.createBiquadFilter();
@@ -317,10 +341,14 @@ import { parseSF2 } from "./sf2-parser.js";
       preBus.gain.value = 0.55;
       preBus.connect(glue);
 
+      // Shared stereo chorus bus (1 instance instead of 5 per-strip choruses).
+      this.chorus = makeStereoChorus(ctx, 0.34);
+      this.chorus.output.connect(preBus);
+
       const reverbBus = ctx.createGain();
       reverbBus.gain.value = 0.55;
       const reverb = ctx.createConvolver();
-      reverb.buffer = hallImpulse(ctx, 2.5);
+      reverb.buffer = hallImpulse(ctx, 1.7);
       const reverbTone = ctx.createBiquadFilter();
       reverbTone.type = "lowpass";
       reverbTone.frequency.value = 5000;
@@ -332,10 +360,14 @@ import { parseSF2 } from "./sf2-parser.js";
       reverbTone.connect(this.reverbReturn);
       this.reverbReturn.connect(glue);
 
-      this.strips = Object.fromEntries(PARTS.map((part) => [part, this.strip(part, preBus, reverbBus)]));
+      this.strips = Object.fromEntries(PARTS.map((part) => [part, this.strip(part, preBus, this.chorus.input, reverbBus)]));
     }
 
-    strip(part, mix, reverb) {
+    dispose() {
+      this.chorus?.stop();
+    }
+
+    strip(part, mix, chorusBus, reverb) {
       const ctx = this.ctx;
       const spec = VOICES[part];
       const input = ctx.createGain();
@@ -349,16 +381,17 @@ import { parseSF2 } from "./sf2-parser.js";
       const meter = ctx.createAnalyser();
       meter.fftSize = this.scratch.length;
 
-      if (spec.chorus) {
-        const chorus = makeStereoChorus(ctx, spec.chorus);
-        input.connect(chorus.input);
-        chorus.output.connect(swell);
-      } else {
-        input.connect(swell);
-      }
+      input.connect(swell);
       swell.connect(fader);
       fader.connect(panner);
       panner.connect(mix);
+
+      if (spec.chorus) {
+        const chorusSend = ctx.createGain();
+        chorusSend.gain.value = spec.chorus;
+        fader.connect(chorusSend);
+        chorusSend.connect(chorusBus);
+      }
 
       const send = ctx.createGain();
       send.gain.value = spec.wet;
@@ -391,20 +424,36 @@ import { parseSF2 } from "./sf2-parser.js";
       }
     }
 
-    play({ kind, part, note, velocity, cents }, time) {
-      const key = `${part} ${note} ${cents !== null}`;
+    play({ kind, part, note, velocity, cents, held }, time) {
+      const key = `${part} ${note}`;
       const voices = this.held.get(key) ?? [];
       if (kind === "on") {
-        const voice = new SampleVoice(this, part, note, velocity, time);
+        if (this.sounding >= MAX_VOICES) {
+          for (const [oldKey, bucket] of this.held) {
+            const victim = bucket.find((v) => !v.isHeld);
+            if (victim) {
+              victim.off(time);
+              const idx = bucket.indexOf(victim);
+              bucket.splice(idx, 1);
+              if (!bucket.length) this.held.delete(oldKey);
+              break;
+            }
+          }
+        }
+        const voice = new SampleVoice(this, part, note, velocity, time, Boolean(held));
         if (voice.struck) return;
         const drift = this.tension > 0.5 && MELODIC_DRIFT.has(part)
           ? (Math.random() * 2 - 1) * (this.tension - 0.5) * 44
           : 0;
-        if (cents !== null) voice.tune(cents + drift, time);
-        else if (drift) voice.tune(drift, time);
+        voice.drift = drift;
+        const target = (cents ?? 0) + drift;
+        if (target) voice.tune(target, time, true);
         this.held.set(key, [...voices, voice]);
       } else if (kind === "tune") {
-        voices[0]?.tune(cents, time);
+        const targetCents = cents ?? 0;
+        for (const voice of voices) {
+          if (voice.isHeld) voice.tune(targetCents + voice.drift, time, false);
+        }
       } else if (voices.length) {
         voices.shift().off(time);
         if (!voices.length) this.held.delete(key);
@@ -437,13 +486,25 @@ import { parseSF2 } from "./sf2-parser.js";
     }
 
     peak(part) {
-      this.strips[part].meter.getFloatTimeDomainData(this.scratch);
-      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+      const data = this.scratch;
+      this.strips[part].meter.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = Math.abs(data[i]);
+        if (v > peak) peak = v;
+      }
+      return peak;
     }
 
     masterPeak() {
-      this.masterMeter.getFloatTimeDomainData(this.scratch);
-      return this.scratch.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+      const data = this.scratch;
+      this.masterMeter.getFloatTimeDomainData(data);
+      let peak = 0;
+      for (let i = 0; i < data.length; i++) {
+        const v = Math.abs(data[i]);
+        if (v > peak) peak = v;
+      }
+      return peak;
     }
   }
 
@@ -463,16 +524,16 @@ import { parseSF2 } from "./sf2-parser.js";
     }
 
     async loadSF2() {
-      if (this.sf2) return this.sf2;
-      if (!this.loading) {
-        this.loading = fetch(SF2_URL)
+      if (cachedSF2) return cachedSF2;
+      if (!loadingSF2) {
+        loadingSF2 = fetch(SF2_URL)
           .then((res) => {
             if (!res.ok) throw new Error(`HTTP ${res.status} loading ${SF2_URL}`);
             return res.arrayBuffer();
           })
           .then((buf) => {
             const parsed = parseSF2(buf);
-            this.sf2 = parsed;
+            cachedSF2 = parsed;
             console.info("[sf2] loaded", {
               sizeMB: (parsed.byteLength / (1024 * 1024)).toFixed(2),
               presets: Object.keys(parsed.presets).length,
@@ -480,41 +541,67 @@ import { parseSF2 } from "./sf2-parser.js";
               info: parsed.info,
             });
             return parsed;
+          })
+          .catch((err) => {
+            loadingSF2 = null;
+            throw err;
           });
       }
-      return this.loading;
+      return loadingSF2;
+    }
+
+    initAudio(sf2) {
+      if (this.rig) return;
+      this.rig = new Rig(this.ctx, sf2);
+      this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
+      this.rig.setMaster(this.master);
+      this.rig.mix(this.control);
+      this.rig.setTension(this.control.tension ?? 0.5);
+      this.next = this.ctx.currentTime + 0.04;
+      this.onVisibility = () => {
+        if (this.playing) this.schedule();
+      };
+      document.addEventListener("visibilitychange", this.onVisibility);
+      this.retriggerHeld();
+      this.tick();
+    }
+
+    retriggerHeld() {
+      if (!this.player) return;
+      for (const [part, notes] of this.composer.holding) {
+        for (const [note, cents] of notes) {
+          this.player.play({ kind: "on", part, note, velocity: 60, cents, held: true }, this.next);
+        }
+      }
     }
 
     async play() {
       setPlaybackSession(true);
       this.playing = true;
-      let sf2;
-      try {
-        sf2 = await this.loadSF2();
-      } catch (err) {
-        this.playing = false;
-        throw err;
-      }
-      if (!this.playing) return;
+      // Create and resume AudioContext synchronously inside the user gesture for iOS Safari.
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioCtx({ latencyHint: "playback" });
-        this.rig = new Rig(this.ctx, sf2);
-        this.rig.fade.gain.setValueAtTime(0, this.ctx.currentTime);
-        this.rig.setMaster(this.master);
-        this.rig.mix(this.control);
-        this.rig.setTension(this.control.tension ?? 0.5);
-        this.next = this.ctx.currentTime + 0.04;
-        document.addEventListener("visibilitychange", () => {
-          if (this.playing) this.schedule();
-        });
-        this.tick();
-      }
-      if (this.ctx.state === "suspended") {
-        await this.ctx.resume();
       }
       clearTimeout(this.suspending);
-      this.playing = true;
+      const resuming = this.ctx.state === "suspended" ? this.ctx.resume().catch(() => {}) : Promise.resolve();
+      const token = (this.playToken = (this.playToken || 0) + 1);
+
+      let sf2;
+      try {
+        sf2 = cachedSF2 ?? await this.loadSF2();
+      } catch (err) {
+        if (this.playToken === token) this.playing = false;
+        throw err;
+      }
+      await resuming;
+      if (!this.playing || this.playToken !== token || this.disposed) return;
+
+      if (!this.rig) {
+        this.initAudio(sf2);
+      } else if (!this.timer) {
+        this.tick();
+      }
       this.fadeTo(this.midi ? 0 : 1);
       this.midi?.resume();
     }
@@ -527,22 +614,43 @@ import { parseSF2 } from "./sf2-parser.js";
       this.playing = false;
       this.midi?.pause();
       setPlaybackSession(false);
-      this.fadeTo(0);
-      this.suspending = setTimeout(() => this.ctx?.suspend(), this.midi ? 0 : 8 * FADE * 1000);
+      if (this.ctx) {
+        this.fadeTo(0);
+        this.suspending = setTimeout(() => {
+          if (!this.playing && !this.disposed) this.ctx?.suspend();
+        }, this.midi ? 0 : 8 * FADE * 1000);
+      }
+    }
+
+    dispose() {
+      this.disposed = true;
+      this.playing = false;
+      clearTimeout(this.suspending);
+      if (this.timer) {
+        this.timer.onended = null;
+        try { this.timer.stop(); this.timer.disconnect(); } catch {}
+        this.timer = null;
+      }
+      if (this.onVisibility) {
+        document.removeEventListener("visibilitychange", this.onVisibility);
+        this.onVisibility = null;
+      }
+      this.rig?.dispose();
+      this.midi?.stop();
+      this.ctx?.close().catch(() => {});
+      this.ctx = null;
+      this.rig = null;
     }
 
     useMidi(midi) {
       this.midi?.stop();
       this.midi = midi;
-      if (!this.ctx) return;
+      this.midi?.setMaster(this.master);
+      if (!this.rig) return;
       if (midi) this.rig.silence(this.ctx.currentTime);
       this.fadeTo(this.playing && !midi ? 1 : 0);
       if (this.playing) midi?.resume();
-      for (const [part, notes] of this.composer.holding) {
-        for (const [note, cents] of notes) {
-          this.player.play({ kind: "on", part, note, velocity: 60, cents, held: true }, this.next);
-        }
-      }
+      this.retriggerHeld();
     }
 
     get player() {
@@ -556,6 +664,7 @@ import { parseSF2 } from "./sf2-parser.js";
     setMaster(gain) {
       this.master = Math.max(0, Math.min(1, gain));
       this.rig?.setMaster(this.master);
+      this.midi?.setMaster(this.master);
     }
 
     setTension(value) {
@@ -572,21 +681,28 @@ import { parseSF2 } from "./sf2-parser.js";
     }
 
     tick() {
+      if (!this.playing || this.disposed || !this.ctx) {
+        this.timer = null;
+        return;
+      }
       this.schedule();
-      this.timer = this.ctx.createConstantSource();
-      this.timer.offset.value = 0;
-      this.timer.connect(this.ctx.destination);
-      this.timer.onended = () => {
-        this.timer.disconnect();
+      const timer = this.ctx.createConstantSource();
+      timer.offset.value = 0;
+      timer.connect(this.ctx.destination);
+      timer.onended = () => {
+        timer.disconnect();
+        if (this.timer === timer) this.timer = null;
         this.tick();
       };
-      this.timer.start();
-      this.timer.stop(this.ctx.currentTime + TICK_INTERVAL);
+      this.timer = timer;
+      timer.start();
+      timer.stop(this.ctx.currentTime + TICK_INTERVAL);
     }
 
     schedule() {
+      if (!this.playing || this.disposed) return;
       const { composer, player, ctx } = this;
-      if (!player) return;
+      if (!player || !ctx) return;
       const until = ctx.currentTime + (document.hidden ? 3 : 0.25);
       if (this.next < ctx.currentTime) {
         this.next = ctx.currentTime + 0.05;

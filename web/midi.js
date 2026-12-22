@@ -42,6 +42,7 @@
     constructor(control, tuning = false) {
       this.control = control;
       this.tuning = tuning;
+      this.master = 1;
       this.sent = new Map(); // "channel controller": value
       this.forget();
     }
@@ -69,7 +70,7 @@
       for (const part in CHANNELS) {
         const [channel] = CHANNELS[part];
         // General MIDI: loudness goes with the square of the value
-        const volume = 100 * Math.sqrt(this.control.gain(part));
+        const volume = 100 * Math.sqrt(this.control.gain(part) * this.master);
         const swell = 127 * Math.sqrt(swells[part] ?? 1);
         for (const to of part === "choir" && this.tuning ? [channel, ...TUNED] : [channel]) {
           for (const [number, exact] of [[7, volume], [11, swell], [1, modWheel], [74, brightness]]) {
@@ -84,27 +85,39 @@
       return out;
     }
 
-    messages({ kind, part, note: written, velocity, cents }) {
+    messages({ kind, part, note: written, velocity, cents, held: isHeld = true }) {
       if (part in DRUM_NOTES) {
         const note = part === "wood" && written >= 72 ? HIGH_WOOD : DRUM_NOTES[part];
         if (kind === "off") return this.off(DRUMS, note);
         // The drums share a channel, so their faders act on velocity
-        const heard = Math.min(127, Math.round(velocity * Math.sqrt(this.control.gain(part))));
+        const heard = Math.min(127, Math.round(velocity * Math.sqrt(this.control.gain(part) * this.master)));
         return heard ? this.on(DRUMS, note, heard) : [];
       }
 
       const [channel, , shift] = CHANNELS[part];
       const note = clamp(written + shift, 0, 127);
-      if (cents === null || !this.tuning) {
+      const canTune = part === "choir" && isHeld && cents !== null && this.tuning;
+      if (!canTune) {
         if (kind === "on") return this.on(channel, note, velocity);
-        return kind === "off" ? this.off(channel, note) : [];
+        if (kind === "off") {
+          const held = this.tuned.get(note);
+          if (part === "choir" && held) {
+            this.tuned.delete(note);
+            this.free.push(held.channel);
+            return this.off(held.channel, note);
+          }
+          return this.off(channel, note);
+        }
+        return [];
       }
       if (kind === "on") {
+        if (!this.free.length) return this.on(channel, note, velocity);
         const own = this.free.shift();
         this.tuned.set(note, { channel: own, cents: 0, target: cents });
         return [bend(own, 0), ...this.on(own, note, velocity)];
       }
       const held = this.tuned.get(note);
+      if (!held) return [];
       if (kind === "tune") {
         held.target = cents;
         return [];
@@ -200,6 +213,10 @@
 
     silence(time) {
       this.queue.push({ time });
+    }
+
+    setMaster(gain) {
+      this.translator.master = Math.max(0, Math.min(1, gain));
     }
 
     resume() {

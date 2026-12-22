@@ -206,14 +206,19 @@ To F minor:  Cm Ab │ Fm C# Bbm Bb Dm Bb Bbm C# Fm │ Ab Cm
 It never chains two excursions back-to-back, so you always touch home base in
 between. During a side trip, the shared anchor pitch shifts with the new key —
 from C to G (in G minor) or to F (in F minor) — and the source also varies how
-many rhythmic cycles each chord holds.
+many rhythmic cycles each chord holds. **Tension** modulates those detours:
+below `0.25`, detours are suppressed so the music stays anchored at home; above
+`0.75`, a third excursion to **E minor** (`Cm → C → Em`, anchor pitch E) joins
+the menu.
 
 **`free`** cuts the tether altogether: the source picks every single P, L, or R
-move, and any of the 24 triads can appear. Just one guardrail keeps the journey
-flowing: the engine won't play the exact same move twice in a row, because
-flipping back across the edge you just crossed only rocks nervously between two
-chords. Whenever a source asks for an immediate repeat, the engine substitutes
-the previous move in the `L R P` cycle instead.
+move, and any of the 24 triads can appear. Above **Tension** `0.70`, wandering
+sources occasionally twist an `R` move into `P` for a darker turn. One guardrail
+keeps the journey flowing: the engine won't play the exact same move twice in a
+row, because flipping back across the edge you just crossed only rocks nervously
+between two chords. Whenever a source (or Tension substitution) asks for an
+immediate repeat, the engine substitutes the previous move in the `L R P` cycle
+instead.
 
 (The `glass` source gets a pass on that rule, since the double `L` at its Am
 turning point is the deliberate hinge of the whole palindrome — so `glass` +
@@ -242,9 +247,10 @@ three notes an octave higher to make a four-note grip:
 
 That 60/40 blend gives you the best of both worlds: voices glide smoothly from
 chord to chord, yet the whole keyboard slowly lifts higher during big climaxes.
-In `strict`, no voice ever moves by more than a whole step. Even in `free`,
-80–90% of transitions stay just as stepwise, and the occasional register shift
-never leaps past five semitones.
+With `source=glass` (`strict`), no voice ever moves by more than a whole step.
+With other sources (or in `free`), load can reach `0.95` and the target register
+climbs by up to an octave — 80–90% of transitions stay just as stepwise, and
+occasional register shifts stay within five semitones.
 
 Around that agile lead part, the rest of the band keeps clear territorial
 lanes:
@@ -253,7 +259,7 @@ lanes:
 |---|---|---|
 | Organ pad | Root and fifth (the third slips in once load reaches 0.45) | Root anchored between C2 and B2 |
 | Bass | Root and fifth | Same deep octave as the pad's root |
-| Piano or organ lead | Four-note close voicing with octave doubling | Middle C upward |
+| Piano or organ lead | Four-note close voicing with octave doubling | Roughly E3–B3 at low load, climbing upward toward Middle C+ |
 | Synth arpeggio | Those same four notes, boosted one or two octaves up | Sparkling on top |
 
 Leaving the third out of the low organ pad during quiet passages is a small
@@ -440,8 +446,9 @@ B♭ rather than A, avoiding harsh half-step rubs against the triad.)
 
 True to pieces like *Harmonium* and *Shaker Loops*, the ensemble doesn't start
 all at once. Strings open alone; the piano slips in around 6 seconds, the deep
-bass at 13 seconds, and the choir and brass at 19 seconds, reaching full bloom
-right around the 25-second mark.
+bass at 13 seconds, and the choir and brass begin fading in at 19 seconds. All
+six parts finish their initial fade-ins right around the 25-second mark, and the
+choir's slow *bloom* wave reaches its full six-voice crest around 40 seconds.
 
 ### The bloom
 
@@ -810,6 +817,7 @@ similar musical gears in motion:
 | **Elliptic** | `glass`, `ecc`, `free`, piano | Bright piano cells roaming freely across all 24 triads with no home key |
 | **Glass meets Moroder** | `glass`, `strict`, organ, disco beat | Asymmetric 3-to-6-note minimalist cells surfing over a rock-solid 4/4 disco floor |
 | **Adams at the disco** | `adams`, `golden`, `varied`, pulse, disco beat | Cathedral-wide slow choir swells cruising over a sixteen-note synth bassline |
+| **Morse Pulse** | `adams`, `thue-morse`, `varied`, pulse, no beat | A self-similar Thue–Morse chord walk driving a blooming Adams pulse with no percussion |
 
 Try listening to **Two Pages** and **Another Look** back-to-back: they trace
 Philip Glass's own evolution across the late 1960s and mid-1970s, moving from
@@ -878,8 +886,10 @@ of it way back in 1739!
   of Glass's early additive workshops and scores.
 
 **Where to look in the code:** the musical rules and mathematical sources all
-live in [web/composer.js](../web/composer.js), with the Tone.js synth in
-[web/audio.js](../web/audio.js) and MIDI translation in
+live in [web/composer.js](../web/composer.js), the default Surge XT SoundFont
+engine in [web/sf2-audio.js](../web/sf2-audio.js) and
+[web/sf2-parser.js](../web/sf2-parser.js), the optional Tone.js synth in
+[web/audio.js](../web/audio.js), and MIDI translation in
 [web/midi.js](../web/midi.js).
 
 ## Glossary

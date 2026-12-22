@@ -65,16 +65,25 @@
   Object.assign(control, resolve());
   let seed = 0;
   let tensionAuto = true;
+  let loadOverride = null; // null: auto, 0..1: manual Intensity
   let masterVol = 100; // 0..100%
   readHash();
+  if (loadOverride !== null) control.override("load", loadOverride);
   loadMix();
   let synthMode = recall(SYNTH_KEY).mode === TONE ? TONE : BUILT_IN;
+  let toneLoaded = null;
+  const ensureTone = () => (toneLoaded ??= import("./audio.js"));
   const makeEngine = (mode) =>
-    mode === TONE
+    mode === TONE && globalThis.GlassAudio
       ? new GlassAudio.Engine(control, seed, hear)
       : new GlassSF2.Engine(control, seed, hear);
   let engine = makeEngine(synthMode);
   engine.setMaster((masterVol / 100) ** 2);
+  if (synthMode === TONE && !globalThis.GlassAudio) {
+    ensureTone().then(() => {
+      if (synthMode === TONE) switchSynth(TONE, true);
+    }).catch(() => {});
+  }
 
   // What is sounding now; until then, the opening chord
   let heard = { ...engine.composer, step: -1, upcoming: engine.composer.upcoming(), events: [] };
@@ -104,6 +113,12 @@
       control.tension = 0.5;
       tensionAuto = true;
     }
+    const l = hash.get("load");
+    if (l !== null && /^\d{1,3}$/.test(l) && l >= 0 && l <= 100) {
+      loadOverride = Number(l) / 100;
+    } else {
+      loadOverride = null;
+    }
     seed = whole(hash.get("seed"), SEED_RANGE) ?? 0;
   }
 
@@ -111,6 +126,7 @@
     const hash = new URLSearchParams(Object.keys(CHOICES).map((key) => [key, control[key]]));
     if (control.bpm) hash.set("bpm", control.bpm);
     if (!tensionAuto) hash.set("tension", Math.round((control.tension ?? 0.5) * 100));
+    if (loadOverride !== null) hash.set("load", Math.round(loadOverride * 100));
     hash.set("seed", seed);
     history.replaceState(null, "", `#${hash}`);
   }
@@ -133,10 +149,11 @@
   }
 
   function loadMix() {
-    const { levels, muted, tuned, master } = recall(MIX_KEY);
+    const { levels, muted, solo, tuned, master } = recall(MIX_KEY);
     for (const part of PARTS) {
       if (Number.isFinite(levels?.[part])) control.setLevel(part, levels[part]);
       if (Array.isArray(muted) && muted.includes(part)) control.muted.add(part);
+      if (Array.isArray(solo) && solo.includes(part)) control.solo.add(part);
       if (Array.isArray(tuned) && GLIDE_PARTS.has(part) && tuned.includes(part)) control.tuned.add(part);
     }
     if (Number.isFinite(master)) masterVol = Math.round(clamp(master, 0, 100));
@@ -176,6 +193,9 @@
       for (const part in preset.levels) control.setLevel(part, preset.levels[part]);
       applyMix();
     }
+    loadOverride = null;
+    control.release("load");
+    $("load-auto").ariaPressed = "true";
     set(resolve(preset));
   }
 
@@ -192,7 +212,8 @@
     }
     for (const button of $("presets").children) {
       const options = Object.entries(resolve(GlassPresets.presets[button.value]));
-      button.ariaPressed = String(options.every(([key, value]) => control[key] === value));
+      const active = options.every(([key, value]) => control[key] === value);
+      button.ariaPressed = String(active);
     }
     $("bpm").value = control.bpm ?? "";
     $("bpm-auto").ariaPressed = String(!control.bpm);
@@ -203,10 +224,36 @@
     showHeard();
   }
 
+  function resetStage() {
+    place = home;
+    trail = [home];
+    past.length = 0;
+    loads.length = 0;
+    lastLoadsKey = "";
+    struck.clear();
+    heard = { ...engine.composer, step: -1, upcoming: engine.composer.upcoming(), events: [] };
+    mapDirty = true;
+    wake();
+  }
+
   function startPiece(number) {
     seed = number;
     engine.restart(seed);
+    resetStage();
     set({});
+  }
+
+  function updateMediaSession() {
+    if (!("mediaSession" in navigator)) return;
+    const chord = heard?.chord ? pretty(chordName(heard.chord)) : "Cm";
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: `Infinite Glass · ${chord}`,
+        artist: LABELS.source[control.source] ?? control.source,
+        album: `${LABELS.style[control.style] ?? control.style} · Seed ${seed}`,
+      });
+      navigator.mediaSession.playbackState = engine.playing ? "playing" : "paused";
+    } catch {}
   }
 
   function togglePlay() {
@@ -237,6 +284,7 @@
     $("play").textContent = engine.playing ? "Pause" : "Play";
     if (!engine.playing) setText($("status"), "");
     else if (heard.step < 0) setText($("status"), "Starting…");
+    updateMediaSession();
     wake();
   }
 
@@ -245,10 +293,12 @@
     showHeard();
   }
 
-  function setLoad(value) {
-    if (value === null) control.release("load");
-    else control.override("load", value);
-    $("load-auto").ariaPressed = String(value === null);
+  function setLoad(value, persist = true) {
+    loadOverride = value === null ? null : clamp(value, 0, 1);
+    if (loadOverride === null) control.release("load");
+    else control.override("load", loadOverride);
+    $("load-auto").ariaPressed = String(loadOverride === null);
+    if (persist) writeHash();
     showHeard();
   }
 
@@ -256,6 +306,12 @@
     if (value === null) {
       tensionAuto = true;
       $("tension-reset").ariaPressed = "true";
+      if (!engine.playing) {
+        control.tension = 0.5;
+        engine.setTension(0.5);
+        $("tension").value = 50;
+        setText($("tension-now"), "0.50");
+      }
       if (persist) writeHash();
       return;
     }
@@ -278,9 +334,11 @@
     const next = (control.tension ?? 0.5) + (target - (control.tension ?? 0.5)) * 0.15;
     control.tension = next;
     engine.setTension(next);
-    $("tension").value = Math.round(next * 100);
-    setText($("tension-now"), next.toFixed(2));
-    $("tension-reset").ariaPressed = "true";
+    if (!document.hidden) {
+      $("tension").value = Math.round(next * 100);
+      setText($("tension-now"), next.toFixed(2));
+      $("tension-reset").ariaPressed = "true";
+    }
   }
 
   // Output -------------------------------------------------------------------
@@ -308,13 +366,20 @@
     return ports;
   }
 
-  function switchSynth(mode) {
-    if (mode === synthMode && !port) return;
+  async function switchSynth(mode, force = false) {
+    if (!force && mode === synthMode && !port) return;
+    if (mode === TONE && !globalThis.GlassAudio) {
+      try {
+        await ensureTone();
+      } catch (error) {
+        $("status").textContent = `Could not load Tone.js synth (${error.message}).`;
+        return;
+      }
+    }
     const wasPlaying = engine.playing;
     const old = engine;
     const oldComposer = old.composer;
-    if (old.playing) old.pause();
-    old.useMidi?.(null);
+    old.dispose?.();
     synthMode = mode;
     remember(SYNTH_KEY, { mode });
     engine = makeEngine(synthMode);
@@ -395,8 +460,12 @@
       await askForMidi();
     } else if (output.value === BUILT_IN || output.value === TONE) {
       const target = output.value;
-      await usePort(null);
-      switchSynth(target);
+      if (port) {
+        const old = port;
+        port = null;
+        old.close();
+      }
+      await switchSynth(target);
       listOutputs();
       explain(target === TONE
         ? "Using the procedural Tone.js synth. Or play it on your own synth over MIDI."
@@ -489,7 +558,13 @@
 
   function applyMix() {
     engine.mix();
-    remember(MIX_KEY, { levels: control.levels, muted: [...control.muted], tuned: [...control.tuned], master: masterVol });
+    remember(MIX_KEY, {
+      levels: control.levels,
+      muted: [...control.muted],
+      solo: [...control.solo],
+      tuned: [...control.tuned],
+      master: masterVol,
+    });
     showMix();
   }
 
@@ -513,12 +588,38 @@
 
   // Keyboard -----------------------------------------------------------------
 
+  let docsLoading = null;
+  async function openGuide() {
+    try {
+      docsLoading ??= import("./docs.js");
+      const mod = await docsLoading;
+      mod.openDocs?.();
+    } catch (error) {
+      $("status").textContent = `Could not load guide (${error.message}).`;
+    }
+  }
+
+  const pickOffset = (delta) => {
+    const idx = PARTS.indexOf(picked);
+    pick(PARTS[(idx + delta + PARTS.length) % PARTS.length]);
+  };
+  const nudgeBpm = (delta) => {
+    const current = control.bpm ?? Math.round(heard.bpm || 122);
+    set({ bpm: Math.round(clamp(current + delta, ...BPM_RANGE)) });
+  };
+
   const KEYS = {
     " ": togglePlay,
     ArrowUp: () => setLevel(picked, control.levels[picked] + 1),
     ArrowDown: () => setLevel(picked, control.levels[picked] - 1),
+    "[": () => pickOffset(-1),
+    "]": () => pickOffset(1),
+    ",": () => nudgeBpm(-2),
+    ".": () => nudgeBpm(2),
+    "?": openGuide,
     m: () => toggle("muted", picked),
     s: () => toggle("solo", picked),
+    j: () => { if (GLIDE_PARTS.has(picked)) toggle("tuned", picked); },
     r: resetMix,
     h: () => {
       control.toggleEcc();
@@ -527,6 +628,7 @@
   };
 
   function onKey(event) {
+    if ($("docs")?.open) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const { target, key } = event;
     if (target.matches("[type=number], select")) return;
@@ -534,7 +636,7 @@
     if (key === " " && target.matches("button, input")) return;
     if (key.startsWith("Arrow") && target.matches("input")) return;
     if (event.repeat && !key.startsWith("Arrow")) return;
-    const part = /^[1-9]$/.test(key) && PARTS[key - 1];
+    const part = /^[1-9]$/.test(key) ? PARTS[key - 1] : key === "0" ? PARTS[9] : null;
     const action = part ? () => pick(part) : KEYS[key] ?? KEYS[key.toLowerCase()];
     if (!action) return;
     event.preventDefault();
@@ -545,6 +647,7 @@
 
   const past = []; // chord names, oldest first
   const loads = [];
+  let lastLoadsKey = "";
   // Where the chord is on the map: its root's column and row, and its kind.
   // One column is a fifth, one row a major third.
   const home = { a: 0, b: 0, major: false };
@@ -565,6 +668,8 @@
       trail = [...trail.slice(-23), place];
       past.push(chordName(heard.chord));
       if (past.length > 8) past.shift();
+      heard = step;
+      updateMediaSession();
     }
     for (const { kind, part, note } of step.events) {
       if (kind === "on" && ["arp", "organ", "strings"].includes(part)) struck.set(note % 12, performance.now());
@@ -630,7 +735,11 @@
 
     setText($("load-now"), load.toFixed(2));
     if (control.held("load") === null) $("load").value = load * 100;
-    $("load-line").setAttribute("points", loads.map((y, i) => `${300 - loads.length + i},${39 - 38 * y}`).join(" "));
+    const loadsKey = `${loads.length}:${loads.at(-1)?.toFixed(3) ?? ""}`;
+    if (loadsKey !== lastLoadsKey) {
+      lastLoadsKey = loadsKey;
+      $("load-line").setAttribute("points", loads.map((y, i) => `${300 - loads.length + i},${39 - 38 * y}`).join(" "));
+    }
 
     $("bpm").placeholder = Math.round(heard.bpm);
     for (const key of ["source", "style", "beat", "lead"]) {
@@ -639,15 +748,25 @@
     }
   }
 
-  function showMeters() {
+  let lastMeterAt = 0;
+
+  function showMeters(now = performance.now()) {
+    if (document.hidden || now - lastMeterAt < 33) return metersMoving;
+    lastMeterAt = now;
     let moving = false;
     for (const part of PARTS) {
       const strip = strips[part];
       const level = clamp(1 + Math.log10(engine.peak(part) + 1e-9) / 2.5, 0, 1); // 50 dB
-      strip.shown = Math.max(level, strip.shown - 0.03);
-      strip.meter.style.transform = `scaleX(${strip.shown.toFixed(3)})`;
-      moving ||= strip.shown > 0;
+      const next = Math.max(level, strip.shown - 0.05);
+      const rounded = next.toFixed(3);
+      if (rounded !== strip.shownText) {
+        strip.meter.style.transform = `scaleX(${rounded})`;
+        strip.shownText = rounded;
+      }
+      strip.shown = next;
+      moving ||= next > 0;
     }
+    metersMoving = moving;
     return moving;
   }
 
@@ -683,15 +802,22 @@
     colours.font = style.getPropertyValue("--display");
   }
 
+  let canvasWidth = 0;
+  let canvasHeight = 0;
+
   function resizeCanvas() {
-    canvas.width = canvas.clientWidth * devicePixelRatio;
-    canvas.height = canvas.clientHeight * devicePixelRatio;
+    canvasWidth = canvas.clientWidth;
+    canvasHeight = canvas.clientHeight;
+    canvas.width = canvasWidth * devicePixelRatio;
+    canvas.height = canvasHeight * devicePixelRatio;
+    mapDirty = true;
     wake();
   }
 
   /** Draw the map around the current chord; true while it is still moving. */
   function drawMap() {
-    const [width, height] = [canvas.clientWidth, canvas.clientHeight];
+    const width = canvasWidth || canvas.clientWidth;
+    const height = canvasHeight || canvas.clientHeight;
     const size = clamp(height / 2.9, 90, 150);
     const goal = centre(place);
     const ease = still.matches ? 1 : 0.09;
@@ -753,12 +879,14 @@
     pen.textAlign = "center";
     pen.textBaseline = "middle";
     const latest = Math.max(...struck.values());
+    let glowing = false;
     for (const [a, b] of nodes) {
       const pitch = (((7 * a + 4 * b) % 12) + 12) % 12;
       const [x, y] = toScreen(point(a, b));
       const near = inChord.has([x, y].map(Math.round).join());
       const since = performance.now() - (struck.get(pitch) ?? -Infinity);
       const glow = still.matches ? Number(struck.get(pitch) === latest) : Math.exp(-since / 180);
+      if (!still.matches && glow > 0.02) glowing = true;
       pen.beginPath();
       pen.arc(x, y, near ? 19 + 5 * glow : 14, 0, 7);
       pen.fillStyle = colours.paper;
@@ -776,19 +904,34 @@
       pen.fillStyle = near ? (glow > 0.5 ? colours.paper : colours.ink) : colours.soft;
       pen.fillText(NAMES[pitch], x, y + 1);
     }
-    return moving;
+    return moving || glowing;
   }
 
   let frame = 0;
   let drawn = null;
+  let mapDirty = true;
+  let mapMoving = false;
+  let metersMoving = false;
 
-  function draw() {
+  function draw(now) {
     frame = 0;
+    if (document.hidden) {
+      if (engine.playing) wake();
+      return;
+    }
     engine.report();
-    if (heard !== drawn) showHeard();
+    const changed = heard !== drawn;
+    if (changed) {
+      showHeard();
+      mapDirty = true;
+    }
     drawn = heard;
-    const moving = [showMeters(), drawMap()].some(Boolean);
-    if (engine.playing || moving) wake();
+    const meterMove = showMeters(now);
+    if (mapDirty || mapMoving) {
+      mapMoving = drawMap();
+      mapDirty = false;
+    }
+    if (engine.playing || meterMove || mapMoving) wake();
   }
 
   /** Keep drawing until the music has stopped and everything is at rest. */
@@ -818,6 +961,15 @@
   new ResizeObserver(resizeCanvas).observe(canvas);
 
   $("play").onclick = togglePlay;
+  $("docs-open").onclick = openGuide;
+  if ("mediaSession" in navigator) {
+    try {
+      navigator.mediaSession.setActionHandler("play", () => { if (!engine.playing) togglePlay(); });
+      navigator.mediaSession.setActionHandler("pause", () => { if (engine.playing) togglePlay(); });
+    } catch {}
+  }
+  $("load").value = loadOverride !== null ? Math.round(loadOverride * 100) : 25;
+  $("load-auto").ariaPressed = String(loadOverride === null);
   $("load").oninput = () => setLoad($("load").valueAsNumber / 100);
   $("load-auto").onclick = () => setLoad(null);
   $("tension").oninput = () => setTension($("tension").valueAsNumber / 100);
@@ -835,9 +987,10 @@
   $("tune").onchange = () => usePort(port);
   recallPort();
   document.addEventListener("keydown", onKey);
-  // After a click, give the keys back to the shortcuts. Keyboard users keep focus.
+  // After a button click outside a dialog, give keys back to shortcuts.
+  // Sliders, inputs, selects, and dialog controls keep focus.
   document.addEventListener("click", ({ detail, target }) => {
-    if (detail && !target.matches("[type=number], select, option")) document.activeElement.blur();
+    if (detail && target.closest("button") && !target.closest("dialog")) document.activeElement?.blur?.();
   });
   dark.addEventListener("change", () => {
     readColours();
@@ -853,9 +1006,13 @@
   window.addEventListener("hashchange", () => {
     const old = seed;
     readHash();
-    if (tensionAuto) $("tension-reset").ariaPressed = "true";
+    setLoad(loadOverride, false);
+    if (tensionAuto) setTension(null, false);
     else setTension(control.tension ?? 0.5, false);
-    if (seed !== old) engine.restart(seed);
+    if (seed !== old) {
+      engine.restart(seed);
+      resetStage();
+    }
     set({});
   });
 })();

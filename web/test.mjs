@@ -99,6 +99,59 @@ test("midi Translator emits deduplicated CC 1 and CC 74 tied to Tension", () => 
   assert.equal(PARTS.length, 16);
 });
 
+test("toggling J mid-hold emits tune and zero-reset without crashing MIDI", () => {
+  const control = new Control({ style: "glass", lead: "organ" });
+  const composer = new Composer(control, 0);
+  const tr = new Translator(control, true);
+
+  const first = composer.nextStep();
+  const padOn = first.find((e) => e.part === "pad" && e.kind === "on");
+  assert.ok(padOn && padOn.cents === null);
+  for (const e of first) tr.messages(e);
+
+  // Turn J ON while pad is already held
+  control.tuned.add("pad");
+  composer.out = [];
+  composer.hold("pad", composer.tunedMap("pad", [...composer.holding.get("pad").keys()]), 60);
+  const tuneOn = composer.out.find((e) => e.part === "pad" && e.kind === "tune");
+  assert.ok(tuneOn && typeof tuneOn.cents === "number");
+  assert.doesNotThrow(() => tr.messages(tuneOn));
+
+  // Turn J OFF while pad is still held
+  control.tuned.delete("pad");
+  composer.out = [];
+  composer.hold("pad", composer.tunedMap("pad", [...composer.holding.get("pad").keys()]), 60);
+  const tuneOff = composer.out.find((e) => e.part === "pad" && e.kind === "tune");
+  assert.ok(tuneOff && tuneOff.cents === 0);
+  assert.doesNotThrow(() => tr.messages(tuneOff));
+
+  // High-density non-choir J events must not exhaust choir MPE pool or throw
+  for (let i = 0; i < 12; i++) {
+    assert.doesNotThrow(() => tr.messages({ kind: "on", part: "pad", note: 48 + i, velocity: 70, cents: 15.64, held: true }));
+  }
+  assert.equal(tr.free.length, 6);
+});
+
+test("free mode tension never repeats ops and additive opens with 3-note cycle", () => {
+  const addControl = new Control({ style: "additive", source: "glass" });
+  const addComposer = new Composer(addControl, 0);
+  addComposer.nextStep();
+  assert.deepEqual(addComposer.lengths, [3, 3, 3, 3]);
+
+  const freeControl = new Control({ source: "ecc", freedom: "free", tension: 1 });
+  const freeComposer = new Composer(freeControl, 5);
+  let prevOp = "";
+  let prevChordStep = freeComposer.chordStep;
+  for (let i = 0; i < 600; i++) {
+    freeComposer.nextStep();
+    if (freeComposer.chordStep !== prevChordStep) {
+      assert.notEqual(freeComposer.lastOp, prevOp, `repeated op ${prevOp} at step ${i}`);
+      prevOp = freeComposer.lastOp;
+      prevChordStep = freeComposer.chordStep;
+    }
+  }
+});
+
 test("audio.js guards against Tone.js regressions and keeps iOS playback session", () => {
   const src = fs.readFileSync(path.join(__dirname, "audio.js"), "utf8");
   assert.match(src, /import \* as Tone from "tone"/);

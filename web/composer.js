@@ -439,7 +439,7 @@
   const CHOIR_8 = [[0, 96], null, [0, 86], ["3", 92], null, [7, 90], null, null];
   // The step at which each part starts to fade in
   const ENTRY = { strings: 0, arp: 32, organ: 32, bass: 64, choir: 96, brass: 96 };
-  const JUST = { 0: 0, 3: 15.64, 4: -13.69, 7: 1.96 }; // cents from equal temperament
+  const JUST = { 0: 0, 2: 3.91, 3: 15.64, 4: -13.69, 7: 1.96, 9: -15.64, 10: 17.6 }; // cents from equal temperament
 
   // Moroder beat: octave-jumping sixteenths in the bass, and a climbing synth
   // arpeggio: notes of the voicing (4 and up: an octave higher) that drift
@@ -518,7 +518,7 @@
       this.lastOp = "";
       this.route = []; // moves left before we are home again
       this.visiting = false;
-      this.step = this.group = this.inGroup = this.bassHits = 0;
+      this.step = this.group = this.inGroup = this.bassHits = this.chordCount = 0;
       this.size = 3; // notes per cell in the additive style
       this.lengths = [];
       this.style = this.beat = this.lead = "";
@@ -610,9 +610,15 @@
         }
       }
       for (const [note, cents] of notes) {
-        if (!held.has(note)) this.emit(0, "on", part, note, toVelocity(velocity), cents);
-        else if (cents !== null && abs(cents - held.get(note)) >= 1) this.emit(0, "tune", part, note, 0, cents);
-        else continue;
+        if (!held.has(note)) {
+          this.emit(0, "on", part, note, toVelocity(velocity), cents);
+        } else {
+          const prev = held.get(note);
+          const changed = (cents === null) !== (prev === null)
+            || (cents !== null && prev !== null && abs(cents - prev) >= 1);
+          if (!changed) continue;
+          this.emit(0, "tune", part, note, 0, cents ?? 0);
+        }
         held.set(note, cents);
       }
     }
@@ -636,6 +642,7 @@
         this.lastOp = op;
         this.chord = transformTriad(this.chord, op);
         this.chordStep = this.step;
+        this.chordCount += 1;
         this.voicing = closestVoicing(this.chord, this.voicing, rounded(56 + this.load * 12));
       }
       this.cyclesLeft -= 1;
@@ -646,9 +653,11 @@
       } else if (this.style === "adams") {
         this.lengths = [3, 3, 2, 3, 3, 2, 3, 3, 2, 3, 3, 2];
       } else { // one note longer or shorter each time, heading where load points
-        const want = clamp(2 + rounded(7 * this.load), 3, 8);
-        const grow = this.size < want || (this.size === want && want < 8);
-        this.size += grow ? 1 : -1;
+        if (this.step > 0) {
+          const want = clamp(2 + rounded(7 * this.load), 3, 8);
+          const grow = this.size < want || (this.size === want && want < 8);
+          this.size += grow ? 1 : -1;
+        }
         this.lengths = Array(4).fill(this.size);
       }
 
@@ -685,11 +694,12 @@
 
       if (control.freedom === "free") {
         this.route = [];
+        let op = reading.op;
+        // At higher tension, occasionally twist an R move into P for a darker turn
+        if (this.source.wanders && control.tension > 0.7 && op === "R" && this.chordCount % 2 === 0) op = "P";
         // Repeating a move would undo it
-        if (this.source.wanders && reading.op === this.lastOp) return { L: "P", R: "L", P: "R" }[reading.op];
-        // At higher tension, occasionally twist an R move into P/L for a darker turn
-        if (control.tension > 0.7 && reading.op === "R" && this.step % 2 === 0) return "P";
-        return reading.op;
+        if (this.source.wanders && op === this.lastOp) op = { L: "P", R: "L", P: "R" }[op];
+        return op;
       }
       if (!this.route.length) { // home again: plan the next trip
         const tension = control.tension ?? 0.5;
@@ -780,7 +790,7 @@
         this.hold("bass", new Map());
       } else if (sinceChord === 2 || (sinceChord > 2 && this.step % 6 === 0)) {
         const fifth = sinceChord > 2 && this.step % 12 === 6 ? 7 : 0;
-        this.hold("bass", untuned([48 + this.bassChord[0] + fifth]), 72, true);
+        this.hold("bass", this.tunedMap("bass", [48 + this.bassChord[0] + fifth]), 72, true);
       }
 
       if (age < ENTRY.choir) return;
@@ -798,7 +808,10 @@
         [0.78, base + 12, 0],
         [0.9, base + 19, 7],
       ];
-      const sung = voices.filter(([at]) => bloom >= at).map(([, note, interval]) => [note, JUST[interval] * bloom]);
+      const tuneChoir = this.control.tuned?.has("choir");
+      const sung = voices
+        .filter(([at]) => bloom >= at)
+        .map(([, note, interval]) => [note, tuneChoir ? (JUST[interval] ?? 0) * bloom : null]);
       this.hold("choir", new Map(sung), 70);
     }
 
